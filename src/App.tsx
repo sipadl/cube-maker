@@ -1,0 +1,502 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+} from 'react';
+import {
+  addEdge,
+  Background,
+  BackgroundVariant,
+  Controls,
+  MiniMap,
+  ReactFlow,
+  ReactFlowProvider,
+  useEdgesState,
+  useNodesState,
+  useReactFlow,
+  type Connection,
+  type Edge,
+  type Node,
+} from '@xyflow/react';
+import { Boxes, Code2, SlidersHorizontal } from 'lucide-react';
+import { K8sNodeCard } from './components/K8sNodeCard';
+import { LeftSidebar } from './components/LeftSidebar';
+import { PropertiesPanel } from './components/PropertiesPanel';
+import { YamlPreviewPanel } from './components/YamlPreviewPanel';
+import type { K8sNodeData, K8sNodeKind } from './types/k8s';
+import { getExampleStack } from './utils/exampleStack';
+import { validateAllNodes } from './utils/validation';
+import {
+  createDefaultNodeData,
+  getConnectionLabel,
+  isValidK8sConnection,
+} from './utils/wiring';
+import { generateManifest } from './utils/yamlGenerator';
+
+const STORAGE_KEY = 'kubecanvas.v1.state';
+
+const nodeTypes = {
+  k8sNode: K8sNodeCard,
+};
+
+function loadInitialState(): {
+  nodes: Node<K8sNodeData>[];
+  edges: Edge[];
+  defaultNamespace: string;
+} {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed.nodes) && Array.isArray(parsed.edges)) {
+        return {
+          nodes: parsed.nodes,
+          edges: parsed.edges,
+          defaultNamespace:
+            typeof parsed.defaultNamespace === 'string' &&
+            parsed.defaultNamespace.trim()
+              ? parsed.defaultNamespace
+              : 'default',
+        };
+      }
+    }
+  } catch {
+    // Ignore malformed localStorage
+  }
+  const ex = getExampleStack();
+  return { ...ex, defaultNamespace: 'production' };
+}
+
+function KubeCanvasApp() {
+  const initial = useMemo(() => loadInitialState(), []);
+  const [nodes, setNodes, onNodesChange] = useNodesState<Node<K8sNodeData>>(
+    initial.nodes
+  );
+  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initial.edges);
+  const [defaultNamespace, setDefaultNamespace] = useState<string>(
+    initial.defaultNamespace
+  );
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(
+    initial.nodes[0]?.id ?? null
+  );
+  const [activeTab, setActiveTab] = useState<'properties' | 'yaml'>('properties');
+  const [toast, setToast] = useState<string | null>(null);
+
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const { screenToFlowPosition } = useReactFlow();
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2600);
+  }, []);
+
+  // Auto-save to localStorage
+  useEffect(() => {
+    try {
+      const cleanNodes = nodes.map((n) => {
+        const { validation: _ignored, ...restData } = n.data as K8sNodeData & {
+          validation?: unknown;
+        };
+        return { ...n, data: restData };
+      });
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ nodes: cleanNodes, edges, defaultNamespace })
+      );
+    } catch {
+      // Ignore quota errors
+    }
+  }, [nodes, edges, defaultNamespace]);
+
+  const validationMap = useMemo(
+    () => validateAllNodes(nodes, edges),
+    [nodes, edges]
+  );
+
+  const nodesWithValidation = useMemo(
+    () =>
+      nodes.map((node) => ({
+        ...node,
+        data: {
+          ...node.data,
+          validation: validationMap[node.id],
+        },
+      })),
+    [nodes, validationMap]
+  );
+
+  const yamlText = useMemo(() => generateManifest(nodes, edges), [nodes, edges]);
+
+  const { errorCount, warningCount } = useMemo(() => {
+    let errors = 0;
+    let warnings = 0;
+    for (const res of Object.values(validationMap)) {
+      for (const issue of res.issues) {
+        if (issue.level === 'error') errors += 1;
+        else warnings += 1;
+      }
+    }
+    return { errorCount: errors, warningCount: warnings };
+  }, [validationMap]);
+
+  const selectedNode = useMemo(
+    () => nodes.find((n) => n.id === selectedNodeId) ?? null,
+    [nodes, selectedNodeId]
+  );
+
+  const isValidConnection = useCallback(
+    (connection: Edge | Connection) => {
+      const sourceNode = nodes.find((n) => n.id === connection.source);
+      const targetNode = nodes.find((n) => n.id === connection.target);
+      if (!sourceNode || !targetNode) return false;
+      if (sourceNode.id === targetNode.id) return false;
+      return isValidK8sConnection(sourceNode.data.kind, targetNode.data.kind);
+    },
+    [nodes]
+  );
+
+  const onConnect = useCallback(
+    (params: Connection) => {
+      const sourceNode = nodes.find((n) => n.id === params.source);
+      const targetNode = nodes.find((n) => n.id === params.target);
+      if (!sourceNode || !targetNode) return;
+
+      if (!isValidK8sConnection(sourceNode.data.kind, targetNode.data.kind)) {
+        showToast(
+          `Invalid connection: ${sourceNode.data.kind} cannot connect to ${targetNode.data.kind}`
+        );
+        return;
+      }
+
+      const label = getConnectionLabel(
+        sourceNode.data.kind,
+        targetNode.data.kind
+      );
+      const animated =
+        sourceNode.data.kind === 'ingress' || sourceNode.data.kind === 'service';
+
+      setEdges((eds) =>
+        addEdge(
+          {
+            ...params,
+            label,
+            animated,
+          },
+          eds
+        )
+      );
+    },
+    [nodes, setEdges, showToast]
+  );
+
+  const addNodeAtPosition = useCallback(
+    (kind: K8sNodeKind, position: { x: number; y: number }) => {
+      const id = `${kind}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+      const data = createDefaultNodeData(kind, nodes, defaultNamespace);
+      const newNode: Node<K8sNodeData> = {
+        id,
+        type: 'k8sNode',
+        position,
+        data,
+      };
+      setNodes((nds) => [...nds, newNode]);
+      setSelectedNodeId(id);
+      setActiveTab('properties');
+    },
+    [nodes, defaultNamespace, setNodes]
+  );
+
+  const handleAddNodeClick = useCallback(
+    (kind: K8sNodeKind) => {
+      const offset = (nodes.length % 6) * 28;
+      addNodeAtPosition(kind, { x: 180 + offset, y: 120 + offset });
+    },
+    [nodes.length, addNodeAtPosition]
+  );
+
+  const onDragOver = useCallback((event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+  }, []);
+
+  const onDrop = useCallback(
+    (event: DragEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      const kind = event.dataTransfer.getData(
+        'application/kubecanvas-kind'
+      ) as K8sNodeKind;
+      if (!kind) return;
+
+      const position = screenToFlowPosition({
+        x: event.clientX,
+        y: event.clientY,
+      });
+      addNodeAtPosition(kind, position);
+    },
+    [screenToFlowPosition, addNodeAtPosition]
+  );
+
+  const handleUpdateNodeData = useCallback(
+    (nodeId: string, patch: Partial<K8sNodeData>) => {
+      setNodes((nds) =>
+        nds.map((node) =>
+          node.id === nodeId
+            ? { ...node, data: { ...node.data, ...patch } as K8sNodeData }
+            : node
+        )
+      );
+    },
+    [setNodes]
+  );
+
+  const handleDeleteNode = useCallback(
+    (nodeId: string) => {
+      setNodes((nds) => nds.filter((n) => n.id !== nodeId));
+      setEdges((eds) =>
+        eds.filter((e) => e.source !== nodeId && e.target !== nodeId)
+      );
+      if (selectedNodeId === nodeId) {
+        setSelectedNodeId(null);
+      }
+    },
+    [selectedNodeId, setNodes, setEdges]
+  );
+
+  const handleApplyNamespaceToAll = useCallback(() => {
+    const ns = defaultNamespace.trim() || 'default';
+    setNodes((nds) =>
+      nds.map((node) => ({
+        ...node,
+        data: { ...node.data, namespace: ns } as K8sNodeData,
+      }))
+    );
+    showToast(`Applied namespace "${ns}" to all resources`);
+  }, [defaultNamespace, setNodes, showToast]);
+
+  const handleLoadExample = useCallback(() => {
+    const example = getExampleStack();
+    setNodes(example.nodes);
+    setEdges(example.edges);
+    setSelectedNodeId(example.nodes[0]?.id ?? null);
+    showToast('Loaded example Kubernetes stack');
+  }, [setNodes, setEdges, showToast]);
+
+  const handleClearCanvas = useCallback(() => {
+    setNodes([]);
+    setEdges([]);
+    setSelectedNodeId(null);
+    showToast('Canvas cleared');
+  }, [setNodes, setEdges, showToast]);
+
+  const handleDownloadYaml = useCallback(() => {
+    const blob = new Blob([yamlText], { type: 'text/yaml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'manifest.yaml';
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Downloaded manifest.yaml');
+  }, [yamlText, showToast]);
+
+  const handleExportJson = useCallback(() => {
+    const payload = JSON.stringify({ nodes, edges }, null, 2);
+    const blob = new Blob([payload], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'kubecanvas-layout.json';
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Exported kubecanvas-layout.json');
+  }, [nodes, edges, showToast]);
+
+  const handleImportJson = useCallback(
+    async (file: File) => {
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        if (Array.isArray(parsed.nodes) && Array.isArray(parsed.edges)) {
+          setNodes(parsed.nodes);
+          setEdges(parsed.edges);
+          setSelectedNodeId(parsed.nodes[0]?.id ?? null);
+          showToast('Imported layout JSON');
+        } else {
+          showToast('Invalid layout JSON format');
+        }
+      } catch {
+        showToast('Failed to parse JSON file');
+      }
+    },
+    [setNodes, setEdges, showToast]
+  );
+
+  // Ctrl+S shortcut to download manifest.yaml
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        handleDownloadYaml();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleDownloadYaml]);
+
+  return (
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
+      {/* Top Bar */}
+      <header className="flex h-12 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900/90 px-4">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-500/20 text-sky-400">
+            <Boxes className="h-4 w-4" />
+          </div>
+          <span className="text-sm font-bold tracking-tight text-slate-100">
+            KubeCanvas
+          </span>
+          <span className="rounded-full border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-300">
+            v1.0 MVP
+          </span>
+        </div>
+
+        <div className="flex items-center gap-3 text-xs text-slate-400">
+          <div className="flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-950/80 px-2 py-1">
+            <span className="text-[11px] text-slate-400">Namespace:</span>
+            <input
+              type="text"
+              value={defaultNamespace}
+              onChange={(e) => setDefaultNamespace(e.target.value)}
+              placeholder="default"
+              className="w-24 bg-transparent font-mono text-xs text-sky-300 focus:outline-none"
+              title="Default namespace for new resources"
+            />
+            <button
+              type="button"
+              onClick={handleApplyNamespaceToAll}
+              className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-200 hover:bg-slate-700"
+              title="Apply this namespace to all existing nodes"
+            >
+              Apply all
+            </button>
+          </div>
+          <span>{nodes.length} resources</span>
+          <span className="hidden sm:inline">•</span>
+          <span className="hidden text-[11px] text-slate-500 sm:inline">
+            Ctrl+S to export YAML
+          </span>
+        </div>
+      </header>
+
+      {/* Main 3-Panel Layout */}
+      <div className="flex min-h-0 flex-1">
+        <LeftSidebar
+          onAddNode={handleAddNodeClick}
+          onLoadExample={handleLoadExample}
+          onClearCanvas={handleClearCanvas}
+          onExportJson={handleExportJson}
+          onImportJson={handleImportJson}
+        />
+
+        {/* Center Canvas */}
+        <main ref={wrapperRef} className="relative flex-1 bg-slate-950">
+          <ReactFlow
+            nodes={nodesWithValidation}
+            edges={edges}
+            onNodesChange={onNodesChange}
+            onEdgesChange={onEdgesChange}
+            onConnect={onConnect}
+            isValidConnection={isValidConnection}
+            onNodeClick={(_, node) => setSelectedNodeId(node.id)}
+            onPaneClick={() => setSelectedNodeId(null)}
+            onDragOver={onDragOver}
+            onDrop={onDrop}
+            nodeTypes={nodeTypes}
+            fitView
+            deleteKeyCode={['Backspace', 'Delete']}
+            colorMode="dark"
+          >
+            <Background
+              variant={BackgroundVariant.Dots}
+              gap={18}
+              size={1}
+              color="#334155"
+            />
+            <Controls className="!border-slate-800 !bg-slate-900" />
+            <MiniMap
+              className="!border !border-slate-800 !bg-slate-900"
+              nodeColor="#38bdf8"
+              maskColor="rgba(2, 6, 23, 0.7)"
+            />
+          </ReactFlow>
+
+          {toast && (
+            <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-lg border border-slate-700 bg-slate-900/95 px-3.5 py-2 text-xs font-medium text-slate-100 shadow-xl">
+              {toast}
+            </div>
+          )}
+        </main>
+
+        {/* Right Sidebar: Inspector & YAML Preview */}
+        <aside className="flex w-96 shrink-0 flex-col border-l border-slate-800 bg-slate-900/80">
+          <div className="grid grid-cols-2 border-b border-slate-800">
+            <button
+              type="button"
+              onClick={() => setActiveTab('properties')}
+              className={`flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold transition ${
+                activeTab === 'properties'
+                  ? 'border-b-2 border-sky-400 bg-slate-900 text-sky-400'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              Properties
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('yaml')}
+              className={`flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold transition ${
+                activeTab === 'yaml'
+                  ? 'border-b-2 border-sky-400 bg-slate-900 text-sky-400'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Code2 className="h-3.5 w-3.5" />
+              YAML Preview
+            </button>
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {activeTab === 'properties' ? (
+              <PropertiesPanel
+                selectedNode={selectedNode}
+                allNodes={nodes}
+                edges={edges}
+                validation={selectedNode ? validationMap[selectedNode.id] : undefined}
+                onUpdateData={handleUpdateNodeData}
+                onDeleteNode={handleDeleteNode}
+              />
+            ) : (
+              <YamlPreviewPanel
+                yamlText={yamlText}
+                errorCount={errorCount}
+                warningCount={warningCount}
+                onDownload={handleDownloadYaml}
+              />
+            )}
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ReactFlowProvider>
+      <KubeCanvasApp />
+    </ReactFlowProvider>
+  );
+}
