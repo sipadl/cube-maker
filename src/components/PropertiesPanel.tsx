@@ -7,6 +7,7 @@ import type {
   NodeAffinityOperator,
   NodeAffinityRule,
   NodeValidationResult,
+  ProbeConfig,
   PvcNodeData,
   VolumeMountEntry,
 } from '../types/k8s';
@@ -132,129 +133,146 @@ function KeyValueEditor({
           </button>
         )}
       </div>
-      {entries.length === 0 && (
-        <p className="text-[11px] text-slate-500">No entries yet.</p>
-      )}
-      {entries.map((entry, idx) => {
-        const hasTemplate = entry.value.includes('{{');
-        const preview = hasTemplate
-          ? resolveTemplateString(entry.value, namespace, allNodes, edges)
-          : null;
-        const query = pickerSearch.toLowerCase();
-        const filteredSuggestions =
-          openPickerIdx === idx
-            ? suggestions.filter(
-                (s) =>
-                  !query ||
-                  s.label.toLowerCase().includes(query) ||
-                  s.preview.toLowerCase().includes(query)
-              )
-            : [];
+      {entries.length === 0 ? (
+        <p className="rounded-md border border-dashed border-slate-800 px-3 py-2.5 text-center text-[11px] text-slate-500">
+          No entries yet. Click Add to create one.
+        </p>
+      ) : (
+        <div className="overflow-visible rounded-lg border border-slate-800 bg-slate-950/60">
+          <div className="grid grid-cols-[1fr_1.25fr_auto] gap-1.5 border-b border-slate-800 bg-slate-900/90 px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            <span>Key</span>
+            <span>Value</span>
+            <span className="w-12 text-right">Act</span>
+          </div>
+          <div className="divide-y divide-slate-800/70">
+            {entries.map((entry, idx) => {
+              const hasTemplate = entry.value.includes('{{');
+              const preview = hasTemplate
+                ? resolveTemplateString(entry.value, namespace, allNodes, edges)
+                : null;
+              const query = pickerSearch.toLowerCase();
+              const filteredSuggestions =
+                openPickerIdx === idx
+                  ? suggestions.filter(
+                      (s) =>
+                        !query ||
+                        s.label.toLowerCase().includes(query) ||
+                        s.preview.toLowerCase().includes(query)
+                    )
+                  : [];
 
-        return (
-          <div key={idx} className="space-y-1">
-            <div className="relative flex items-center gap-1.5">
-              <input
-                type="text"
-                value={entry.key}
-                placeholder="KEY"
-                onChange={(e) => updateEntry(idx, 'key', e.target.value)}
-                className="w-2/5 rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-[11px] text-slate-100 focus:border-sky-500 focus:outline-none"
-              />
-              <input
-                type="text"
-                value={entry.value}
-                placeholder="value or {{service}}"
-                onChange={(e) => updateEntry(idx, 'value', e.target.value)}
-                className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-[11px] text-slate-100 focus:border-sky-500 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  if (openPickerIdx === idx) {
-                    setOpenPickerIdx(null);
-                    setPickerSearch('');
-                  } else {
-                    setOpenPickerIdx(idx);
-                    setPickerSearch('');
-                  }
-                }}
-                className={`rounded border p-1 transition ${
-                  openPickerIdx === idx
-                    ? 'border-sky-500 bg-sky-500/20 text-sky-300'
-                    : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-sky-300'
-                }`}
-                title="Insert Service/Ingress shortcut"
-              >
-                <Braces className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => removeEntry(idx)}
-                className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-rose-400"
-                title="Remove entry"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-
-              {openPickerIdx === idx && (
-                <div className="absolute right-0 top-8 z-20 w-64 rounded-lg border border-slate-700 bg-slate-900 p-1.5 shadow-xl">
-                  <div className="px-1.5 pb-1.5 pt-0.5">
+              return (
+                <div
+                  key={idx}
+                  className={`space-y-1 p-1.5 ${idx % 2 === 1 ? 'bg-slate-900/30' : ''}`}
+                >
+                  <div className="relative grid grid-cols-[1fr_1.25fr_auto] items-center gap-1.5">
                     <input
                       type="text"
-                      value={pickerSearch}
-                      onChange={(e) => setPickerSearch(e.target.value)}
-                      placeholder="Search service / ingress..."
-                      className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-100 placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+                      value={entry.key}
+                      placeholder="KEY"
+                      onChange={(e) => updateEntry(idx, 'key', e.target.value)}
+                      className="min-w-0 rounded border border-slate-700/80 bg-slate-950 px-2 py-1 font-mono text-[11px] text-slate-100 focus:border-sky-500 focus:outline-none"
                     />
+                    <input
+                      type="text"
+                      value={entry.value}
+                      placeholder="value or {{"
+                      onChange={(e) => updateEntry(idx, 'value', e.target.value)}
+                      className="min-w-0 rounded border border-slate-700/80 bg-slate-950 px-2 py-1 font-mono text-[11px] text-slate-100 focus:border-sky-500 focus:outline-none"
+                    />
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (openPickerIdx === idx) {
+                            setOpenPickerIdx(null);
+                            setPickerSearch('');
+                          } else {
+                            setOpenPickerIdx(idx);
+                            setPickerSearch('');
+                          }
+                        }}
+                        className={`rounded border p-1 transition ${
+                          openPickerIdx === idx
+                            ? 'border-sky-500 bg-sky-500/20 text-sky-300'
+                            : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-sky-300'
+                        }`}
+                        title="Insert Service/Ingress shortcut"
+                      >
+                        <Braces className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeEntry(idx)}
+                        className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-rose-400"
+                        title="Remove entry"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    {openPickerIdx === idx && (
+                      <div className="absolute right-0 top-8 z-20 w-64 rounded-lg border border-slate-700 bg-slate-900 p-1.5 shadow-xl">
+                        <div className="px-1.5 pb-1.5 pt-0.5">
+                          <input
+                            type="text"
+                            value={pickerSearch}
+                            onChange={(e) => setPickerSearch(e.target.value)}
+                            placeholder="Search service / ingress..."
+                            className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-100 placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+                          />
+                        </div>
+                        {suggestions.length === 0 ? (
+                          <div className="px-2 py-2 text-[11px] text-slate-500">
+                            No Services or Ingresses on canvas yet.
+                          </div>
+                        ) : filteredSuggestions.length === 0 ? (
+                          <div className="px-2 py-2 text-[11px] text-slate-500">
+                            No matching shortcuts for "{pickerSearch}".
+                          </div>
+                        ) : (
+                          <div className="max-h-44 space-y-0.5 overflow-y-auto">
+                            {filteredSuggestions.map((s) => (
+                              <button
+                                key={s.token}
+                                type="button"
+                                onClick={() => insertToken(idx, s.token)}
+                                className="flex w-full flex-col rounded px-2 py-1.5 text-left hover:bg-slate-800"
+                              >
+                                <span className="font-mono text-[11px] font-medium text-sky-300">
+                                  {s.token}
+                                </span>
+                                <span className="truncate font-mono text-[10px] text-slate-400">
+                                  ➔ {s.preview}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
-                  {suggestions.length === 0 ? (
-                    <div className="px-2 py-2 text-[11px] text-slate-500">
-                      No Services or Ingresses on canvas yet.
-                    </div>
-                  ) : filteredSuggestions.length === 0 ? (
-                    <div className="px-2 py-2 text-[11px] text-slate-500">
-                      No matching shortcuts for "{pickerSearch}".
-                    </div>
-                  ) : (
-                    <div className="max-h-44 space-y-0.5 overflow-y-auto">
-                      {filteredSuggestions.map((s) => (
-                        <button
-                          key={s.token}
-                          type="button"
-                          onClick={() => insertToken(idx, s.token)}
-                          className="flex w-full flex-col rounded px-2 py-1.5 text-left hover:bg-slate-800"
-                        >
-                          <span className="font-mono text-[11px] font-medium text-sky-300">
-                            {s.token}
-                          </span>
-                          <span className="truncate font-mono text-[10px] text-slate-400">
-                            ➔ {s.preview}
-                          </span>
-                        </button>
-                      ))}
+
+                  {preview && (
+                    <div
+                      className={`truncate rounded px-2 py-0.5 font-mono text-[10px] ${
+                        preview.unresolvedRefs.length > 0
+                          ? 'bg-rose-500/10 text-rose-300'
+                          : 'bg-emerald-500/10 text-emerald-300'
+                      }`}
+                    >
+                      {preview.unresolvedRefs.length > 0
+                        ? `⚠ Unresolved: ${preview.unresolvedRefs.map((r) => `{{${r}}}`).join(', ')}`
+                        : `➔ ${preview.resolved}`}
                     </div>
                   )}
                 </div>
-              )}
-            </div>
-
-            {preview && (
-              <div
-                className={`truncate rounded px-2 py-0.5 font-mono text-[10px] ${
-                  preview.unresolvedRefs.length > 0
-                    ? 'bg-rose-500/10 text-rose-300'
-                    : 'bg-emerald-500/10 text-emerald-300'
-                }`}
-              >
-                {preview.unresolvedRefs.length > 0
-                  ? `⚠ Unresolved: ${preview.unresolvedRefs.map((r) => `{{${r}}}`).join(', ')}`
-                  : `➔ ${preview.resolved}`}
-              </div>
-            )}
+              );
+            })}
           </div>
-        );
-      })}
+        </div>
+      )}
       {entries.length > 0 && (
         <button
           type="button"
@@ -575,6 +593,115 @@ function NodeAffinityEditor({
   );
 }
 
+function ProbeEditor({
+  title,
+  probe,
+  defaultPort,
+  onChange,
+}: {
+  title: string;
+  probe?: ProbeConfig;
+  defaultPort: number;
+  onChange: (next: ProbeConfig) => void;
+}) {
+  const value: ProbeConfig = probe ?? {
+    enabled: false,
+    type: 'httpGet',
+    path: '/healthz',
+    port: defaultPort,
+    initialDelaySeconds: 10,
+    periodSeconds: 10,
+  };
+
+  return (
+    <div className="rounded-md border border-slate-800 bg-slate-950/60 p-2">
+      <label className="flex items-center justify-between text-xs font-medium text-slate-300">
+        <span>{title}</span>
+        <input
+          type="checkbox"
+          checked={value.enabled}
+          onChange={(e) => onChange({ ...value, enabled: e.target.checked })}
+          className="rounded border-slate-700 bg-slate-950 text-sky-500"
+        />
+      </label>
+
+      {value.enabled && (
+        <div className="mt-2 space-y-1.5">
+          <div className="grid grid-cols-2 gap-1.5">
+            <select
+              value={value.type}
+              onChange={(e) =>
+                onChange({
+                  ...value,
+                  type: e.target.value as 'httpGet' | 'tcpSocket',
+                })
+              }
+              className="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-100 focus:border-sky-500 focus:outline-none"
+            >
+              <option value="httpGet">httpGet</option>
+              <option value="tcpSocket">tcpSocket</option>
+            </select>
+            <input
+              type="number"
+              value={value.port ?? defaultPort}
+              placeholder={String(defaultPort)}
+              onChange={(e) =>
+                onChange({
+                  ...value,
+                  port: e.target.value ? Number(e.target.value) : undefined,
+                })
+              }
+              className="rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-[11px] text-slate-100 focus:border-sky-500 focus:outline-none"
+              title="Probe port"
+            />
+          </div>
+
+          {value.type === 'httpGet' && (
+            <input
+              type="text"
+              value={value.path}
+              placeholder="/healthz"
+              onChange={(e) => onChange({ ...value, path: e.target.value })}
+              className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-[11px] text-slate-100 focus:border-sky-500 focus:outline-none"
+            />
+          )}
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <input
+              type="number"
+              min={0}
+              value={value.initialDelaySeconds}
+              onChange={(e) =>
+                onChange({
+                  ...value,
+                  initialDelaySeconds: Math.max(0, Number(e.target.value) || 0),
+                })
+              }
+              placeholder="Initial delay (s)"
+              title="initialDelaySeconds"
+              className="rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-[11px] text-slate-100 focus:border-sky-500 focus:outline-none"
+            />
+            <input
+              type="number"
+              min={1}
+              value={value.periodSeconds}
+              onChange={(e) =>
+                onChange({
+                  ...value,
+                  periodSeconds: Math.max(1, Number(e.target.value) || 10),
+                })
+              }
+              placeholder="Period (s)"
+              title="periodSeconds"
+              className="rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-[11px] text-slate-100 focus:border-sky-500 focus:outline-none"
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function PropertiesPanel({
   selectedNode,
   allNodes,
@@ -788,6 +915,46 @@ export function PropertiesPanel({
                 value={data.memoryLimit ?? ''}
                 onChange={(memoryLimit) => update({ memoryLimit })}
                 placeholder="512Mi"
+              />
+            </div>
+            <div className="space-y-2 border-t border-slate-800 pt-3">
+              <span className="block text-xs font-medium text-slate-300">
+                Runtime &amp; Registry
+              </span>
+              <InputField
+                label="Image Pull Secret (optional)"
+                value={data.imagePullSecret ?? ''}
+                onChange={(imagePullSecret) => update({ imagePullSecret })}
+                placeholder="regcred"
+              />
+              <InputField
+                label="Command (space-separated)"
+                value={data.command ?? ''}
+                onChange={(command) => update({ command })}
+                placeholder="/bin/sh -c"
+              />
+              <InputField
+                label="Args (space-separated)"
+                value={data.args ?? ''}
+                onChange={(args) => update({ args })}
+                placeholder="--port 8080"
+              />
+            </div>
+            <div className="space-y-2 border-t border-slate-800 pt-3">
+              <span className="block text-xs font-medium text-slate-300">
+                Health Probes
+              </span>
+              <ProbeEditor
+                title="Liveness Probe"
+                probe={data.livenessProbe}
+                defaultPort={data.containerPort}
+                onChange={(livenessProbe) => update({ livenessProbe })}
+              />
+              <ProbeEditor
+                title="Readiness Probe"
+                probe={data.readinessProbe}
+                defaultPort={data.containerPort}
+                onChange={(readinessProbe) => update({ readinessProbe })}
               />
             </div>
             <div className="border-t border-slate-800 pt-3">

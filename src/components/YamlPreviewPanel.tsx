@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Check, Copy, Download } from 'lucide-react';
 
 interface YamlPreviewPanelProps {
@@ -8,6 +8,44 @@ interface YamlPreviewPanelProps {
   onDownload: () => void;
 }
 
+function renderYamlLine(line: string): ReactNode {
+  if (line.trim() === '---') {
+    return <span className="font-semibold text-purple-400">---</span>;
+  }
+  if (line.trimStart().startsWith('#')) {
+    return <span className="text-slate-500">{line}</span>;
+  }
+
+  const kvMatch = line.match(/^(\s*(?:-\s+)?)([a-zA-Z0-9_.-]+)(:\s*)(.*)$/);
+  if (kvMatch) {
+    const [, indent, key, colon, val] = kvMatch;
+    const isNumOrBool = /^(true|false|\d+)$/.test(val.trim());
+    return (
+      <>
+        <span>{indent}</span>
+        <span className="text-sky-400">{key}</span>
+        <span className="text-slate-500">{colon}</span>
+        <span className={isNumOrBool ? 'text-amber-300' : 'text-emerald-300'}>
+          {val}
+        </span>
+      </>
+    );
+  }
+
+  const listMatch = line.match(/^(\s*-\s+)(.*)$/);
+  if (listMatch) {
+    const [, bullet, val] = listMatch;
+    return (
+      <>
+        <span className="text-slate-500">{bullet}</span>
+        <span className="text-emerald-300">{val}</span>
+      </>
+    );
+  }
+
+  return <span className="text-slate-200">{line}</span>;
+}
+
 export function YamlPreviewPanel({
   yamlText,
   errorCount,
@@ -15,6 +53,7 @@ export function YamlPreviewPanel({
   onDownload,
 }: YamlPreviewPanelProps) {
   const [copied, setCopied] = useState(false);
+  const lines = yamlText.split('\n');
 
   const handleCopy = async () => {
     await navigator.clipboard.writeText(yamlText);
@@ -71,9 +110,20 @@ export function YamlPreviewPanel({
         </div>
       </div>
 
-      <pre className="flex-1 overflow-auto bg-slate-950 p-4 font-mono text-[12px] leading-relaxed text-slate-200">
-        <code>{yamlText}</code>
-      </pre>
+      <div className="flex-1 overflow-auto bg-slate-950 py-3 font-mono text-[12px] leading-relaxed">
+        <table className="w-full border-collapse">
+          <tbody>
+            {lines.map((line, idx) => (
+              <tr key={idx} className="hover:bg-slate-900/60">
+                <td className="w-10 select-none pr-3 text-right text-[11px] text-slate-600">
+                  {idx + 1}
+                </td>
+                <td className="whitespace-pre pr-4">{renderYamlLine(line)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

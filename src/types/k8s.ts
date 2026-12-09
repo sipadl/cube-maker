@@ -36,6 +36,15 @@ export interface NodeAffinityRule {
   values: string;
 }
 
+export interface ProbeConfig {
+  enabled: boolean;
+  type: 'httpGet' | 'tcpSocket';
+  path: string;
+  port?: number;
+  initialDelaySeconds: number;
+  periodSeconds: number;
+}
+
 export interface DeploymentNodeData extends BaseNodeData {
   kind: 'deployment';
   image: string;
@@ -45,6 +54,11 @@ export interface DeploymentNodeData extends BaseNodeData {
   memoryRequest?: string;
   cpuLimit?: string;
   memoryLimit?: string;
+  imagePullSecret?: string;
+  command?: string;
+  args?: string;
+  livenessProbe?: ProbeConfig;
+  readinessProbe?: ProbeConfig;
   envVars?: KeyValueEntry[];
   volumeMounts?: VolumeMountEntry[];
   nodeAffinity?: NodeAffinityRule[];

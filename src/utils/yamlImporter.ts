@@ -9,6 +9,7 @@ import type {
   KeyValueEntry,
   NodeAffinityOperator,
   NodeAffinityRule,
+  ProbeConfig,
   PvcNodeData,
   SecretNodeData,
   ServiceNodeData,
@@ -237,6 +238,39 @@ export function importManifestYaml(yamlText: string): {
         }
       }
 
+      const pullSecrets = asArr(podSpec.imagePullSecrets);
+      const imagePullSecret = asStr(asObj(pullSecrets[0]).name) || undefined;
+      const command = asArr(c0.command).map((x) => asStr(x)).join(' ') || undefined;
+      const args = asArr(c0.args).map((x) => asStr(x)).join(' ') || undefined;
+
+      const parseProbe = (raw: unknown): ProbeConfig | undefined => {
+        const po = asObj(raw);
+        if (Object.keys(po).length === 0) return undefined;
+        if (po.httpGet) {
+          const hg = asObj(po.httpGet);
+          return {
+            enabled: true,
+            type: 'httpGet',
+            path: asStr(hg.path, '/healthz'),
+            port: hg.port != null ? asNum(hg.port, 8080) : undefined,
+            initialDelaySeconds: asNum(po.initialDelaySeconds, 10),
+            periodSeconds: asNum(po.periodSeconds, 10),
+          };
+        }
+        if (po.tcpSocket) {
+          const ts = asObj(po.tcpSocket);
+          return {
+            enabled: true,
+            type: 'tcpSocket',
+            path: '/',
+            port: ts.port != null ? asNum(ts.port, 8080) : undefined,
+            initialDelaySeconds: asNum(po.initialDelaySeconds, 10),
+            periodSeconds: asNum(po.periodSeconds, 10),
+          };
+        }
+        return undefined;
+      };
+
       const data: DeploymentNodeData = {
         kind: 'deployment',
         name,
@@ -248,6 +282,11 @@ export function importManifestYaml(yamlText: string): {
         memoryRequest: asStr(reqs.memory) || undefined,
         cpuLimit: asStr(lims.cpu) || undefined,
         memoryLimit: asStr(lims.memory) || undefined,
+        imagePullSecret,
+        command,
+        args,
+        livenessProbe: parseProbe(c0.livenessProbe),
+        readinessProbe: parseProbe(c0.readinessProbe),
         envVars: envVars.length > 0 ? envVars : undefined,
         volumeMounts: volumeMounts.length > 0 ? volumeMounts : undefined,
         nodeAffinity: nodeAffinity.length > 0 ? nodeAffinity : undefined,

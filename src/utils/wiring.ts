@@ -1,4 +1,4 @@
-import type { Node } from '@xyflow/react';
+import { MarkerType, type Edge, type Node } from '@xyflow/react';
 import type { K8sNodeData, K8sNodeKind } from '../types/k8s';
 
 const ALLOWED_TARGETS: Record<K8sNodeKind, K8sNodeKind[]> = {
@@ -30,6 +30,85 @@ export function getConnectionLabel(
   if (sourceKind === 'pvc' && targetKind === 'deployment') return 'mounts';
   if (sourceKind === 'hpa' && targetKind === 'deployment') return 'autoscales';
   return '';
+}
+
+const EDGE_COLOR_BY_SOURCE: Record<K8sNodeKind, string> = {
+  ingress: '#22d3ee', // cyan-400
+  service: '#34d399', // emerald-400
+  configMap: '#fbbf24', // amber-400
+  secret: '#fb7185', // rose-400
+  pvc: '#c084fc', // purple-400
+  hpa: '#818cf8', // indigo-400
+  deployment: '#60a5fa', // blue-400
+};
+
+export function styleK8sEdge(
+  edge: Edge,
+  nodes: Node<K8sNodeData>[]
+): Edge {
+  const srcNode = nodes.find((n) => n.id === edge.source);
+  const tgtNode = nodes.find((n) => n.id === edge.target);
+  const srcKind = srcNode?.data.kind ?? 'deployment';
+  const color = EDGE_COLOR_BY_SOURCE[srcKind] ?? '#64748b';
+
+  let autoSourceHandle = 'right';
+  let autoTargetHandle = 'left';
+  if (srcNode && tgtNode) {
+    const dx = tgtNode.position.x - srcNode.position.x;
+    const dy = tgtNode.position.y - srcNode.position.y;
+    if (Math.abs(dy) > Math.abs(dx)) {
+      if (dy > 0) {
+        autoSourceHandle = 'bottom';
+        autoTargetHandle = 'top';
+      } else {
+        autoSourceHandle = 'top';
+        autoTargetHandle = 'bottom';
+      }
+    } else if (dx < 0) {
+      autoSourceHandle = 'left';
+      autoTargetHandle = 'right';
+    }
+  }
+
+  const validHandles = new Set(['top', 'right', 'bottom', 'left']);
+  const sourceHandle =
+    edge.sourceHandle && validHandles.has(edge.sourceHandle)
+      ? edge.sourceHandle
+      : autoSourceHandle;
+  const targetHandle =
+    edge.targetHandle && validHandles.has(edge.targetHandle)
+      ? edge.targetHandle
+      : autoTargetHandle;
+
+  return {
+    ...edge,
+    sourceHandle,
+    targetHandle,
+    type: 'smoothstep',
+    markerEnd: {
+      type: MarkerType.ArrowClosed,
+      color,
+      width: 16,
+      height: 16,
+    },
+    style: {
+      stroke: color,
+      strokeWidth: 2,
+    },
+    labelStyle: {
+      fill: '#e2e8f0',
+      fontSize: 10,
+      fontWeight: 600,
+    },
+    labelBgStyle: {
+      fill: '#0f172a',
+      fillOpacity: 0.92,
+      stroke: color,
+      strokeWidth: 1,
+    },
+    labelBgPadding: [6, 3] as [number, number],
+    labelBgBorderRadius: 6,
+  };
 }
 
 const DEFAULT_PREFIX: Record<K8sNodeKind, string> = {

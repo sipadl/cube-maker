@@ -1,4 +1,5 @@
-import { Handle, Position, type NodeProps } from '@xyflow/react';
+import { useEffect } from 'react';
+import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -105,7 +106,13 @@ function getSubtitle(data: K8sNodeData): string {
   }
 }
 
-export function K8sNodeCard({ data, selected }: K8sNodeCardProps) {
+export function K8sNodeCard({ id, data, selected }: K8sNodeCardProps) {
+  const updateNodeInternals = useUpdateNodeInternals();
+
+  useEffect(() => {
+    updateNodeInternals(id);
+  }, [id, updateNodeInternals]);
+
   const meta = KIND_META[data.kind];
   const Icon = meta.icon;
   const validation = data.validation;
@@ -113,19 +120,24 @@ export function K8sNodeCard({ data, selected }: K8sNodeCardProps) {
 
   return (
     <div
-      className={`min-w-[215px] max-w-[250px] rounded-xl border bg-slate-900/95 shadow-lg transition-all ${
+      className={`group relative min-w-[215px] max-w-[250px] rounded-xl border bg-slate-900/95 shadow-lg transition-all ${
         selected
           ? 'ring-2 ring-sky-400 border-sky-400'
           : `${meta.border} hover:border-slate-500`
       }`}
     >
-      {meta.hasTarget && (
-        <Handle
-          type="target"
-          position={Position.Left}
-          className="!h-3 !w-3 !border-2 !border-slate-900 !bg-sky-400"
-        />
-      )}
+      <Handle
+        id="top"
+        type="source"
+        position={Position.Top}
+        className="!h-2.5 !w-2.5 !border-2 !border-slate-900 !bg-sky-400 !opacity-70 transition group-hover:!scale-125 group-hover:!opacity-100"
+      />
+      <Handle
+        id="left"
+        type="source"
+        position={Position.Left}
+        className="!h-2.5 !w-2.5 !border-2 !border-slate-900 !bg-sky-400 !opacity-70 transition group-hover:!scale-125 group-hover:!opacity-100"
+      />
 
       <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-3 py-2">
         <div className="flex items-center gap-2">
@@ -165,15 +177,54 @@ export function K8sNodeCard({ data, selected }: K8sNodeCardProps) {
         <div className="mt-1.5 truncate rounded bg-slate-950/70 px-2 py-1 font-mono text-[11px] text-slate-300">
           {getSubtitle(data)}
         </div>
+        {data.kind === 'deployment' && (
+          <div className="mt-2 flex flex-wrap gap-1">
+            <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+              :{data.containerPort}
+            </span>
+            {(data.envVars?.length ?? 0) > 0 && (
+              <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300">
+                env:{data.envVars!.length}
+              </span>
+            )}
+            {(data.volumeMounts?.length ?? 0) > 0 && (
+              <span className="rounded bg-purple-500/15 px-1.5 py-0.5 text-[10px] text-purple-300">
+                vol:{data.volumeMounts!.length}
+              </span>
+            )}
+            {(data.nodeAffinity?.length ?? 0) > 0 && (
+              <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-300">
+                affinity
+              </span>
+            )}
+            {(data.livenessProbe?.enabled || data.readinessProbe?.enabled) && (
+              <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-300">
+                probes
+              </span>
+            )}
+          </div>
+        )}
+        {data.kind === 'ingress' && data.enableTls && (
+          <div className="mt-2 flex flex-wrap gap-1">
+            <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-medium text-cyan-300">
+              TLS Enabled
+            </span>
+          </div>
+        )}
       </div>
 
-      {meta.hasSource && (
-        <Handle
-          type="source"
-          position={Position.Right}
-          className="!h-3 !w-3 !border-2 !border-slate-900 !bg-emerald-400"
-        />
-      )}
+      <Handle
+        id="right"
+        type="source"
+        position={Position.Right}
+        className="!h-2.5 !w-2.5 !border-2 !border-slate-900 !bg-emerald-400 !opacity-70 transition group-hover:!scale-125 group-hover:!opacity-100"
+      />
+      <Handle
+        id="bottom"
+        type="source"
+        position={Position.Bottom}
+        className="!h-2.5 !w-2.5 !border-2 !border-slate-900 !bg-emerald-400 !opacity-70 transition group-hover:!scale-125 group-hover:!opacity-100"
+      />
     </div>
   );
 }

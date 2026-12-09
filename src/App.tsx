@@ -10,6 +10,7 @@ import {
   addEdge,
   Background,
   BackgroundVariant,
+  ConnectionMode,
   Controls,
   MiniMap,
   ReactFlow,
@@ -21,7 +22,14 @@ import {
   type Edge,
   type Node,
 } from '@xyflow/react';
-import { Boxes, Code2, SlidersHorizontal } from 'lucide-react';
+import {
+  Boxes,
+  Code2,
+  LayoutGrid,
+  Redo2,
+  SlidersHorizontal,
+  Undo2,
+} from 'lucide-react';
 import { K8sNodeCard } from './components/K8sNodeCard';
 import { LeftSidebar } from './components/LeftSidebar';
 import { PropertiesPanel } from './components/PropertiesPanel';
@@ -33,9 +41,11 @@ import {
   createDefaultNodeData,
   getConnectionLabel,
   isValidK8sConnection,
+  styleK8sEdge,
 } from './utils/wiring';
 import { generateManifest } from './utils/yamlGenerator';
 import { importManifestYaml } from './utils/yamlImporter';
+import { autoLayoutNodes } from './utils/autoLayout';
 
 const STORAGE_KEY = 'kubecanvas.v1.state';
 
@@ -87,7 +97,73 @@ function KubeCanvasApp() {
   const [toast, setToast] = useState<string | null>(null);
 
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const { screenToFlowPosition } = useReactFlow();
+  const { screenToFlowPosition, fitView } = useReactFlow();
+
+  // Undo / Redo history for structural & data changes
+  const historyRef = useRef<{ nodes: Node<K8sNodeData>[]; edges: Edge[] }[]>([]);
+  const redoRef = useRef<{ nodes: Node<K8sNodeData>[]; edges: Edge[] }[]>([]);
+  const isRestoringRef = useRef(false);
+  const lastSnapshotRef = useRef<string>('');
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
+
+  const syncHistoryFlags = useCallback(() => {
+    setCanUndo(historyRef.current.length > 1);
+    setCanRedo(redoRef.current.length > 0);
+  }, []);
+
+  useEffect(() => {
+    const cleanNodes = nodes.map((n) => {
+      const { validation: _ignored, ...restData } = n.data as K8sNodeData & {
+        validation?: unknown;
+      };
+      return { ...n, data: restData as K8sNodeData };
+    });
+    const serialized = JSON.stringify({ nodes: cleanNodes, edges });
+
+    if (isRestoringRef.current) {
+      isRestoringRef.current = false;
+      lastSnapshotRef.current = serialized;
+      return;
+    }
+
+    if (serialized !== lastSnapshotRef.current) {
+      lastSnapshotRef.current = serialized;
+      historyRef.current.push({ nodes: cleanNodes, edges });
+      if (historyRef.current.length > 40) {
+        historyRef.current.shift();
+      }
+      redoRef.current = [];
+      syncHistoryFlags();
+    }
+  }, [nodes, edges, syncHistoryFlags]);
+
+  const handleUndo = useCallback(() => {
+    if (historyRef.current.length <= 1) return;
+    const current = historyRef.current.pop()!;
+    redoRef.current.push(current);
+    const prev = historyRef.current[historyRef.current.length - 1];
+    isRestoringRef.current = true;
+    setNodes(prev.nodes);
+    setEdges(prev.edges);
+    syncHistoryFlags();
+  }, [setNodes, setEdges, syncHistoryFlags]);
+
+  const handleRedo = useCallback(() => {
+    if (redoRef.current.length === 0) return;
+    const next = redoRef.current.pop()!;
+    historyRef.current.push(next);
+    isRestoringRef.current = true;
+    setNodes(next.nodes);
+    setEdges(next.edges);
+    syncHistoryFlags();
+  }, [setNodes, setEdges, syncHistoryFlags]);
+
+  const handleAutoLayout = useCallback(() => {
+    setNodes((nds) => autoLayoutNodes(nds));
+    setTimeout(() => fitView({ padding: 0.15, duration: 250 }), 30);
+    showToast('Auto-layout applied');
+  }, [setNodes, fitView]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -127,6 +203,11 @@ function KubeCanvasApp() {
         },
       })),
     [nodes, validationMap]
+  );
+
+  const styledEdges = useMemo(
+    () => edges.map((edge) => styleK8sEdge(edge, nodes)),
+    [edges, nodes]
   );
 
   const yamlText = useMemo(() => generateManifest(nodes, edges), [nodes, edges]);
@@ -363,17 +444,33 @@ function KubeCanvasApp() {
     [setNodes, setEdges, showToast]
   );
 
-  // Ctrl+S shortcut to download manifest.yaml
+  // Ctrl+S, Ctrl+Z, Ctrl+Y shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      const isMod = e.ctrlKey || e.metaKey;
+      if (!isMod) return;
+      const key = e.key.toLowerCase();
+
+      if (key === 's') {
         e.preventDefault();
         handleDownloadYaml();
+        return;
+      }
+
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      if (key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        handleUndo();
+      } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+        e.preventDefault();
+        handleRedo();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleDownloadYaml]);
+  }, [handleDownloadYaml, handleUndo, handleRedo]);
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
@@ -391,7 +488,36 @@ function KubeCanvasApp() {
           </span>
         </div>
 
-        <div className="flex items-center gap-3 text-xs text-slate-400">
+        <div className="flex items-center gap-2.5 text-xs text-slate-400">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={handleUndo}
+              disabled={!canUndo}
+              className="rounded border border-slate-700 bg-slate-800/80 p-1.5 text-slate-200 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+              title="Undo (Ctrl+Z)"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleRedo}
+              disabled={!canRedo}
+              className="rounded border border-slate-700 bg-slate-800/80 p-1.5 text-slate-200 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+              title="Redo (Ctrl+Y)"
+            >
+              <Redo2 className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleAutoLayout}
+              className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800/80 px-2 py-1 text-[11px] font-medium text-slate-200 transition hover:bg-slate-700"
+              title="Auto-arrange nodes on canvas"
+            >
+              <LayoutGrid className="h-3.5 w-3.5 text-sky-400" />
+              Auto-Layout
+            </button>
+          </div>
           <div className="flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-950/80 px-2 py-1">
             <span className="text-[11px] text-slate-400">Namespace:</span>
             <input
@@ -434,7 +560,8 @@ function KubeCanvasApp() {
         <main ref={wrapperRef} className="relative flex-1 bg-slate-950">
           <ReactFlow
             nodes={nodesWithValidation}
-            edges={edges}
+            edges={styledEdges}
+            connectionMode={ConnectionMode.Loose}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
@@ -470,7 +597,7 @@ function KubeCanvasApp() {
         </main>
 
         {/* Right Sidebar: Inspector & YAML Preview */}
-        <aside className="flex w-96 shrink-0 flex-col border-l border-slate-800 bg-slate-900/80">
+        <aside className="flex w-[430px] shrink-0 flex-col border-l border-slate-800 bg-slate-900/80">
           <div className="grid grid-cols-2 border-b border-slate-800">
             <button
               type="button"

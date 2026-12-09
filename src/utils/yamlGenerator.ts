@@ -119,6 +119,30 @@ function buildDeploymentDoc(
     ports: [{ containerPort: Number(d.containerPort) || 8080 }],
   };
 
+  if (d.command?.trim()) {
+    container.command = d.command.trim().split(/\s+/);
+  }
+  if (d.args?.trim()) {
+    container.args = d.args.trim().split(/\s+/);
+  }
+
+  const buildProbe = (p?: DeploymentNodeData['livenessProbe']) => {
+    if (!p?.enabled) return undefined;
+    const probePort = Number(p.port) || Number(d.containerPort) || 8080;
+    const base: Record<string, unknown> =
+      p.type === 'tcpSocket'
+        ? { tcpSocket: { port: probePort } }
+        : { httpGet: { path: p.path.trim() || '/healthz', port: probePort } };
+    base.initialDelaySeconds = Number(p.initialDelaySeconds) || 10;
+    base.periodSeconds = Number(p.periodSeconds) || 10;
+    return base;
+  };
+
+  const liveness = buildProbe(d.livenessProbe);
+  const readiness = buildProbe(d.readinessProbe);
+  if (liveness) container.livenessProbe = liveness;
+  if (readiness) container.readinessProbe = readiness;
+
   const env = (d.envVars ?? [])
     .filter((e) => e.key.trim().length > 0)
     .map((e) => ({
@@ -134,6 +158,9 @@ function buildDeploymentDoc(
   const podSpec: Record<string, unknown> = {
     containers: [container],
   };
+  if (d.imagePullSecret?.trim()) {
+    podSpec.imagePullSecrets = [{ name: d.imagePullSecret.trim() }];
+  }
   if (volumes.length > 0) podSpec.volumes = volumes;
 
   const affinityRules = (d.nodeAffinity ?? []).filter((r) => r.key.trim());
