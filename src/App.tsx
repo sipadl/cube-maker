@@ -35,6 +35,7 @@ import {
   isValidK8sConnection,
 } from './utils/wiring';
 import { generateManifest } from './utils/yamlGenerator';
+import { importManifestYaml } from './utils/yamlImporter';
 
 const STORAGE_KEY = 'kubecanvas.v1.state';
 
@@ -334,6 +335,34 @@ function KubeCanvasApp() {
     [setNodes, setEdges, showToast]
   );
 
+  const handleImportYaml = useCallback(
+    async (file: File) => {
+      try {
+        const text = await file.text();
+        const result = importManifestYaml(text);
+        if (result.nodes.length === 0) {
+          showToast('No supported Kubernetes resources found in YAML');
+          return;
+        }
+        setNodes(result.nodes);
+        setEdges(result.edges);
+        setSelectedNodeId(result.nodes[0]?.id ?? null);
+        const firstNs = result.nodes[0]?.data.namespace;
+        if (firstNs) setDefaultNamespace(firstNs);
+        const skippedMsg =
+          result.skippedKinds.length > 0
+            ? ` (skipped: ${result.skippedKinds.join(', ')})`
+            : '';
+        showToast(
+          `Imported ${result.nodes.length} resources, ${result.edges.length} links${skippedMsg}`
+        );
+      } catch {
+        showToast('Failed to parse YAML file');
+      }
+    },
+    [setNodes, setEdges, showToast]
+  );
+
   // Ctrl+S shortcut to download manifest.yaml
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -398,6 +427,7 @@ function KubeCanvasApp() {
           onClearCanvas={handleClearCanvas}
           onExportJson={handleExportJson}
           onImportJson={handleImportJson}
+          onImportYaml={handleImportYaml}
         />
 
         {/* Center Canvas */}

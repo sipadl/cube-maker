@@ -3,12 +3,14 @@ import {
   Box,
   Download,
   FileCode,
+  FileUp,
   Globe,
   HardDrive,
   KeyRound,
   Layers,
   Network,
   Trash2,
+  TrendingUp,
   Upload,
 } from 'lucide-react';
 import type { K8sNodeKind } from '../types/k8s';
@@ -19,6 +21,7 @@ interface LeftSidebarProps {
   onClearCanvas: () => void;
   onExportJson: () => void;
   onImportJson: (file: File) => void;
+  onImportYaml: (file: File) => void;
 }
 
 const PALETTE_ITEMS: {
@@ -70,6 +73,13 @@ const PALETTE_ITEMS: {
     color: 'text-purple-400 bg-purple-500/10 border-purple-500/20',
     icon: HardDrive,
   },
+  {
+    kind: 'hpa',
+    label: 'HPA',
+    desc: 'Autoscale Deployment',
+    color: 'text-indigo-400 bg-indigo-500/10 border-indigo-500/20',
+    icon: TrendingUp,
+  },
 ];
 
 export function LeftSidebar({
@@ -78,8 +88,10 @@ export function LeftSidebar({
   onClearCanvas,
   onExportJson,
   onImportJson,
+  onImportYaml,
 }: LeftSidebarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const yamlInputRef = useRef<HTMLInputElement>(null);
 
   const handleDragStart = (event: DragEvent<HTMLButtonElement>, kind: K8sNodeKind) => {
     event.dataTransfer.setData('application/kubecanvas-kind', kind);
@@ -127,6 +139,7 @@ export function LeftSidebar({
             <li>Service ➔ Deployment</li>
             <li>ConfigMap / Secret ➔ Deployment</li>
             <li>PVC ➔ Deployment</li>
+            <li>HPA ➔ Deployment</li>
           </ul>
         </div>
       </div>
@@ -170,6 +183,26 @@ export function LeftSidebar({
             }}
           />
         </div>
+
+        <button
+          type="button"
+          onClick={() => yamlInputRef.current?.click()}
+          className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-700"
+        >
+          <FileUp className="h-3.5 w-3.5 text-sky-400" />
+          Import YAML (.yaml)
+        </button>
+        <input
+          ref={yamlInputRef}
+          type="file"
+          accept=".yaml,.yml,text/yaml"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) onImportYaml(file);
+            e.target.value = '';
+          }}
+        />
 
         <button
           type="button"

@@ -69,6 +69,7 @@ function KeyValueEditor({
   onChange: (next: KeyValueEntry[]) => void;
 }) {
   const [openPickerIdx, setOpenPickerIdx] = useState<number | null>(null);
+  const [pickerSearch, setPickerSearch] = useState('');
   const suggestions = getAvailableRefSuggestions(namespace, allNodes);
 
   const updateEntry = (idx: number, field: 'key' | 'value', val: string) => {
@@ -76,15 +77,30 @@ function KeyValueEditor({
       i === idx ? { ...item, [field]: val } : item
     );
     onChange(next);
+
+    if (field === 'value') {
+      const unclosedMatch = val.match(/\{\{([^}]*)$/);
+      if (unclosedMatch) {
+        setOpenPickerIdx(idx);
+        setPickerSearch(unclosedMatch[1].trim());
+      } else if (openPickerIdx === idx) {
+        setOpenPickerIdx(null);
+        setPickerSearch('');
+      }
+    }
   };
 
   const insertToken = (idx: number, token: string) => {
     const current = entries[idx]?.value ?? '';
-    const nextVal = current.includes('{{')
+    const nextVal = /\{\{[^}]*$/.test(current)
       ? current.replace(/\{\{[^}]*$/, token)
       : current + token;
-    updateEntry(idx, 'value', nextVal);
+    const next = entries.map((item, i) =>
+      i === idx ? { ...item, value: nextVal } : item
+    );
+    onChange(next);
     setOpenPickerIdx(null);
+    setPickerSearch('');
   };
 
   const removeEntry = (idx: number) => {
@@ -105,14 +121,16 @@ function KeyValueEditor({
             Use <code className="text-sky-400">{'{{service-name}}'}</code> for auto URL &amp; port
           </p>
         </div>
-        <button
-          type="button"
-          onClick={addEntry}
-          className="inline-flex items-center gap-1 rounded bg-slate-800 px-2 py-1 text-[11px] font-medium text-sky-300 hover:bg-slate-700"
-        >
-          <Plus className="h-3 w-3" />
-          Add
-        </button>
+        {entries.length === 0 && (
+          <button
+            type="button"
+            onClick={addEntry}
+            className="inline-flex items-center gap-1 rounded bg-slate-800 px-2 py-1 text-[11px] font-medium text-sky-300 hover:bg-slate-700"
+          >
+            <Plus className="h-3 w-3" />
+            Add
+          </button>
+        )}
       </div>
       {entries.length === 0 && (
         <p className="text-[11px] text-slate-500">No entries yet.</p>
@@ -122,6 +140,16 @@ function KeyValueEditor({
         const preview = hasTemplate
           ? resolveTemplateString(entry.value, namespace, allNodes, edges)
           : null;
+        const query = pickerSearch.toLowerCase();
+        const filteredSuggestions =
+          openPickerIdx === idx
+            ? suggestions.filter(
+                (s) =>
+                  !query ||
+                  s.label.toLowerCase().includes(query) ||
+                  s.preview.toLowerCase().includes(query)
+              )
+            : [];
 
         return (
           <div key={idx} className="space-y-1">
@@ -142,9 +170,15 @@ function KeyValueEditor({
               />
               <button
                 type="button"
-                onClick={() =>
-                  setOpenPickerIdx(openPickerIdx === idx ? null : idx)
-                }
+                onClick={() => {
+                  if (openPickerIdx === idx) {
+                    setOpenPickerIdx(null);
+                    setPickerSearch('');
+                  } else {
+                    setOpenPickerIdx(idx);
+                    setPickerSearch('');
+                  }
+                }}
                 className={`rounded border p-1 transition ${
                   openPickerIdx === idx
                     ? 'border-sky-500 bg-sky-500/20 text-sky-300'
@@ -165,16 +199,26 @@ function KeyValueEditor({
 
               {openPickerIdx === idx && (
                 <div className="absolute right-0 top-8 z-20 w-64 rounded-lg border border-slate-700 bg-slate-900 p-1.5 shadow-xl">
-                  <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                    Insert Shortcut
+                  <div className="px-1.5 pb-1.5 pt-0.5">
+                    <input
+                      type="text"
+                      value={pickerSearch}
+                      onChange={(e) => setPickerSearch(e.target.value)}
+                      placeholder="Search service / ingress..."
+                      className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-100 placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+                    />
                   </div>
                   {suggestions.length === 0 ? (
                     <div className="px-2 py-2 text-[11px] text-slate-500">
                       No Services or Ingresses on canvas yet.
                     </div>
+                  ) : filteredSuggestions.length === 0 ? (
+                    <div className="px-2 py-2 text-[11px] text-slate-500">
+                      No matching shortcuts for "{pickerSearch}".
+                    </div>
                   ) : (
                     <div className="max-h-44 space-y-0.5 overflow-y-auto">
-                      {suggestions.map((s) => (
+                      {filteredSuggestions.map((s) => (
                         <button
                           key={s.token}
                           type="button"
@@ -211,6 +255,16 @@ function KeyValueEditor({
           </div>
         );
       })}
+      {entries.length > 0 && (
+        <button
+          type="button"
+          onClick={addEntry}
+          className="flex w-full items-center justify-center gap-1 rounded-md border border-dashed border-slate-700 bg-slate-900/60 py-1.5 text-[11px] font-medium text-sky-300 transition hover:border-sky-500/50 hover:bg-slate-800"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Add Entry
+        </button>
+      )}
     </div>
   );
 }
@@ -807,6 +861,51 @@ export function PropertiesPanel({
               value={data.mountPath}
               onChange={(mountPath) => update({ mountPath })}
               placeholder="/data"
+            />
+          </>
+        )}
+
+        {data.kind === 'hpa' && (
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              <InputField
+                label="Min Replicas"
+                type="number"
+                value={data.minReplicas}
+                onChange={(val) =>
+                  update({ minReplicas: Math.max(1, Number(val) || 1) })
+                }
+              />
+              <InputField
+                label="Max Replicas"
+                type="number"
+                value={data.maxReplicas}
+                onChange={(val) =>
+                  update({ maxReplicas: Math.max(1, Number(val) || 1) })
+                }
+              />
+            </div>
+            <InputField
+              label="Target CPU Utilization (%)"
+              type="number"
+              value={data.targetCpuUtilization ?? ''}
+              onChange={(val) =>
+                update({
+                  targetCpuUtilization: val ? Number(val) : undefined,
+                })
+              }
+              placeholder="80"
+            />
+            <InputField
+              label="Target Memory Utilization (%)"
+              type="number"
+              value={data.targetMemoryUtilization ?? ''}
+              onChange={(val) =>
+                update({
+                  targetMemoryUtilization: val ? Number(val) : undefined,
+                })
+              }
+              placeholder="Optional (e.g. 75)"
             />
           </>
         )}

@@ -9,6 +9,7 @@ import {
   HardDrive,
   KeyRound,
   Network,
+  TrendingUp,
 } from 'lucide-react';
 import type { K8sNodeData, K8sNodeKind, NodeValidationResult } from '../types/k8s';
 
@@ -75,6 +76,14 @@ const KIND_META: Record<
     hasTarget: false,
     hasSource: true,
   },
+  hpa: {
+    label: 'HPA',
+    border: 'border-indigo-500/50',
+    badge: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',
+    icon: TrendingUp,
+    hasTarget: false,
+    hasSource: true,
+  },
 };
 
 function getSubtitle(data: K8sNodeData): string {
@@ -91,6 +100,8 @@ function getSubtitle(data: K8sNodeData): string {
       return `${data.entries.length} secret(s)`;
     case 'pvc':
       return `${data.storageSize} -> ${data.mountPath}`;
+    case 'hpa':
+      return `${data.minReplicas}-${data.maxReplicas} pods${data.targetCpuUtilization ? ` • CPU ${data.targetCpuUtilization}%` : ''}`;
   }
 }
 

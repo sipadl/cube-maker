@@ -3,6 +3,7 @@ import type { Edge, Node } from '@xyflow/react';
 import type {
   ConfigMapNodeData,
   DeploymentNodeData,
+  HpaNodeData,
   IngressNodeData,
   K8sNodeData,
   PvcNodeData,
@@ -355,6 +356,66 @@ function buildPvcDoc(node: Node<PvcNodeData>): Record<string, unknown> {
   };
 }
 
+function buildHpaDoc(
+  node: Node<HpaNodeData>,
+  targetDeployment?: Node<DeploymentNodeData>
+): Record<string, unknown> {
+  const d = node.data;
+  const metrics: Record<string, unknown>[] = [];
+
+  if (d.targetCpuUtilization) {
+    metrics.push({
+      type: 'Resource',
+      resource: {
+        name: 'cpu',
+        target: {
+          type: 'Utilization',
+          averageUtilization: Number(d.targetCpuUtilization),
+        },
+      },
+    });
+  }
+
+  if (d.targetMemoryUtilization) {
+    metrics.push({
+      type: 'Resource',
+      resource: {
+        name: 'memory',
+        target: {
+          type: 'Utilization',
+          averageUtilization: Number(d.targetMemoryUtilization),
+        },
+      },
+    });
+  }
+
+  const spec: Record<string, unknown> = {
+    scaleTargetRef: {
+      apiVersion: 'apps/v1',
+      kind: 'Deployment',
+      name: targetDeployment
+        ? targetDeployment.data.name.trim() || 'unnamed-deployment'
+        : 'unassigned',
+    },
+    minReplicas: Math.max(1, Number(d.minReplicas) || 1),
+    maxReplicas: Math.max(1, Number(d.maxReplicas) || 5),
+  };
+
+  if (metrics.length > 0) {
+    spec.metrics = metrics;
+  }
+
+  return {
+    apiVersion: 'autoscaling/v2',
+    kind: 'HorizontalPodAutoscaler',
+    metadata: {
+      name: d.name.trim() || 'unnamed-hpa',
+      namespace: d.namespace.trim() || 'default',
+    },
+    spec,
+  };
+}
+
 export function generateManifest(
   nodes: Node<K8sNodeData>[],
   edges: Edge[]
@@ -372,6 +433,7 @@ export function generateManifest(
     deployment: 4,
     service: 5,
     ingress: 6,
+    hpa: 7,
   };
 
   const sortedNodes = [...nodes].sort(
@@ -424,6 +486,16 @@ export function generateManifest(
             ? (targetNode as Node<ServiceNodeData>)
             : undefined;
         docs.push(buildIngressDoc(node as Node<IngressNodeData>, targetService));
+        break;
+      }
+      case 'hpa': {
+        const targetEdge = edges.find((e) => e.source === node.id);
+        const targetNode = targetEdge ? nodeById.get(targetEdge.target) : undefined;
+        const targetDeployment =
+          targetNode?.data.kind === 'deployment'
+            ? (targetNode as Node<DeploymentNodeData>)
+            : undefined;
+        docs.push(buildHpaDoc(node as Node<HpaNodeData>, targetDeployment));
         break;
       }
     }

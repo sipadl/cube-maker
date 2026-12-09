@@ -116,6 +116,34 @@ export function validateAllNodes(
       }
     }
 
+    if (data.kind === 'hpa') {
+      const hasTarget = edges.some((e) => e.source === node.id);
+      if (!hasTarget) {
+        issues.push({
+          level: 'error',
+          message: 'HPA must connect to a target Deployment.',
+        });
+      }
+      if (data.minReplicas < 1) {
+        issues.push({
+          level: 'error',
+          message: 'minReplicas must be at least 1.',
+        });
+      }
+      if (data.maxReplicas < data.minReplicas) {
+        issues.push({
+          level: 'error',
+          message: 'maxReplicas must be >= minReplicas.',
+        });
+      }
+      if (!data.targetCpuUtilization && !data.targetMemoryUtilization) {
+        issues.push({
+          level: 'warning',
+          message: 'Set at least CPU or Memory target utilization.',
+        });
+      }
+    }
+
     const hasError = issues.some((i) => i.level === 'error');
     const hasWarning = issues.some((i) => i.level === 'warning');
 

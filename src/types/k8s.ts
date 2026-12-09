@@ -4,7 +4,8 @@ export type K8sNodeKind =
   | 'deployment'
   | 'configMap'
   | 'secret'
-  | 'pvc';
+  | 'pvc'
+  | 'hpa';
 
 export interface BaseNodeData extends Record<string, unknown> {
   kind: K8sNodeKind;
@@ -87,13 +88,22 @@ export interface PvcNodeData extends BaseNodeData {
   mountPath: string;
 }
 
+export interface HpaNodeData extends BaseNodeData {
+  kind: 'hpa';
+  minReplicas: number;
+  maxReplicas: number;
+  targetCpuUtilization?: number;
+  targetMemoryUtilization?: number;
+}
+
 export type K8sNodeData =
   | DeploymentNodeData
   | ServiceNodeData
   | IngressNodeData
   | ConfigMapNodeData
   | SecretNodeData
-  | PvcNodeData;
+  | PvcNodeData
+  | HpaNodeData;
 
 export type ValidationLevel = 'valid' | 'warning' | 'error';
 

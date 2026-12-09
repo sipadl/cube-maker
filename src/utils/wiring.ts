@@ -7,6 +7,7 @@ const ALLOWED_TARGETS: Record<K8sNodeKind, K8sNodeKind[]> = {
   configMap: ['deployment'],
   secret: ['deployment'],
   pvc: ['deployment'],
+  hpa: ['deployment'],
   deployment: [],
 };
 
@@ -27,6 +28,7 @@ export function getConnectionLabel(
   if (sourceKind === 'configMap' && targetKind === 'deployment') return 'envFrom';
   if (sourceKind === 'secret' && targetKind === 'deployment') return 'envFrom';
   if (sourceKind === 'pvc' && targetKind === 'deployment') return 'mounts';
+  if (sourceKind === 'hpa' && targetKind === 'deployment') return 'autoscales';
   return '';
 }
 
@@ -37,6 +39,7 @@ const DEFAULT_PREFIX: Record<K8sNodeKind, string> = {
   configMap: 'app-config',
   secret: 'app-secret',
   pvc: 'app-pvc',
+  hpa: 'app-hpa',
 };
 
 function nextUniqueName(kind: K8sNodeKind, existingNodes: Node<K8sNodeData>[]): string {
@@ -115,6 +118,15 @@ export function createDefaultNodeData(
         storageSize: '5Gi',
         accessMode: 'ReadWriteOnce',
         mountPath: '/data',
+      };
+    case 'hpa':
+      return {
+        kind: 'hpa',
+        name,
+        namespace,
+        minReplicas: 1,
+        maxReplicas: 5,
+        targetCpuUtilization: 80,
       };
   }
 }
