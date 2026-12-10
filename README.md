@@ -6,8 +6,7 @@
 > **Live Demo:** `[Add your Vercel / Cloudflare Pages URL here]`  
 > *(100% client-side — your Secrets, ConfigMaps, and manifests never leave your browser.)*
 
-<!-- Record a 15-second GIF: drag nodes -> connect edges -> change port -> live YAML updates -> download -->
-<!-- ![KubeCanvas Demo](./docs/demo.gif) -->
+![KubeCanvas Demo](./docs/demo.gif)
 
 ---
 
