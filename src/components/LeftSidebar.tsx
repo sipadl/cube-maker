@@ -99,9 +99,9 @@ export function LeftSidebar({
   };
 
   return (
-    <aside className="flex w-64 shrink-0 flex-col border-r border-slate-800 bg-slate-900/80">
-      <div className="border-b border-slate-800 px-4 py-3">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+    <aside className="flex w-64 shrink-0 flex-col border-r border-slate-200 bg-white/95 dark:border-slate-800 dark:bg-slate-900/80">
+      <div className="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
           Components
         </h2>
         <p className="mt-0.5 text-[11px] text-slate-500">
@@ -119,21 +119,21 @@ export function LeftSidebar({
               draggable
               onDragStart={(e) => handleDragStart(e, item.kind)}
               onClick={() => onAddNode(item.kind)}
-              className="flex w-full cursor-grab items-center gap-3 rounded-lg border border-slate-800 bg-slate-950/60 p-2.5 text-left transition hover:border-slate-700 hover:bg-slate-800/70 active:cursor-grabbing"
+              className="flex w-full cursor-grab items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-left transition hover:border-slate-300 hover:bg-slate-100 active:cursor-grabbing dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-slate-700 dark:hover:bg-slate-800/70"
             >
               <div className={`rounded-md border p-2 ${item.color}`}>
                 <Icon className="h-4 w-4" />
               </div>
               <div className="min-w-0">
-                <div className="text-sm font-medium text-slate-200">{item.label}</div>
-                <div className="truncate text-[11px] text-slate-400">{item.desc}</div>
+                <div className="text-sm font-medium text-slate-800 dark:text-slate-200">{item.label}</div>
+                <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">{item.desc}</div>
               </div>
             </button>
           );
         })}
 
-        <div className="mt-4 rounded-lg border border-slate-800/80 bg-slate-950/40 p-3 text-[11px] text-slate-400">
-          <div className="font-semibold text-slate-300">Auto-Wiring Rules</div>
+        <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3 text-[11px] text-slate-600 dark:border-slate-800/80 dark:bg-slate-950/40 dark:text-slate-400">
+          <div className="font-semibold text-slate-800 dark:text-slate-300">Auto-Wiring Rules</div>
           <ul className="mt-1.5 space-y-1">
             <li>Ingress ➔ Service</li>
             <li>Service ➔ Deployment</li>
@@ -144,7 +144,7 @@ export function LeftSidebar({
         </div>
       </div>
 
-      <div className="space-y-2 border-t border-slate-800 p-3">
+      <div className="space-y-2 border-t border-slate-200 p-3 dark:border-slate-800">
         <button
           type="button"
           onClick={onLoadExample}
@@ -158,7 +158,7 @@ export function LeftSidebar({
           <button
             type="button"
             onClick={onExportJson}
-            className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-700"
+            className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             <Download className="h-3.5 w-3.5" />
             Save JSON
@@ -166,7 +166,7 @@ export function LeftSidebar({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-700"
+            className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             <Upload className="h-3.5 w-3.5" />
             Load JSON
@@ -187,9 +187,9 @@ export function LeftSidebar({
         <button
           type="button"
           onClick={() => yamlInputRef.current?.click()}
-          className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-700"
+          className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-700"
         >
-          <FileUp className="h-3.5 w-3.5 text-sky-400" />
+          <FileUp className="h-3.5 w-3.5 text-sky-500 dark:text-sky-400" />
           Import YAML (.yaml)
         </button>
         <input

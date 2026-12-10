@@ -17,7 +17,10 @@ npm-debug.log*
 .DS_Store
 Thumbs.db
 
-# Env
+# Env & Kubernetes manifests (may contain secrets/env)
 .env
 .env.local
 .env.*.local
+*.yaml
+*.yml
+mock-data/

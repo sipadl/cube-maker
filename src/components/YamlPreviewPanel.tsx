@@ -23,9 +23,15 @@ function renderYamlLine(line: string): ReactNode {
     return (
       <>
         <span>{indent}</span>
-        <span className="text-sky-400">{key}</span>
-        <span className="text-slate-500">{colon}</span>
-        <span className={isNumOrBool ? 'text-amber-300' : 'text-emerald-300'}>
+        <span className="text-sky-700 dark:text-sky-400">{key}</span>
+        <span className="text-slate-400 dark:text-slate-500">{colon}</span>
+        <span
+          className={
+            isNumOrBool
+              ? 'text-amber-700 dark:text-amber-300'
+              : 'text-emerald-700 dark:text-emerald-300'
+          }
+        >
           {val}
         </span>
       </>
@@ -63,7 +69,7 @@ export function YamlPreviewPanel({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-4 py-2.5">
+      <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-2.5 dark:border-slate-800">
         <div className="flex items-center gap-2 text-[11px]">
           {errorCount > 0 ? (
             <span className="rounded bg-rose-500/15 px-2 py-0.5 font-medium text-rose-300">
@@ -85,7 +91,7 @@ export function YamlPreviewPanel({
           <button
             type="button"
             onClick={handleCopy}
-            className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700"
+            className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             {copied ? (
               <>
@@ -110,12 +116,12 @@ export function YamlPreviewPanel({
         </div>
       </div>
 
-      <div className="flex-1 overflow-auto bg-slate-950 py-3 font-mono text-[12px] leading-relaxed">
+      <div className="flex-1 overflow-auto bg-slate-50 py-3 font-mono text-[12px] leading-relaxed dark:bg-slate-950">
         <table className="w-full border-collapse">
           <tbody>
             {lines.map((line, idx) => (
-              <tr key={idx} className="hover:bg-slate-900/60">
-                <td className="w-10 select-none pr-3 text-right text-[11px] text-slate-600">
+              <tr key={idx} className="hover:bg-slate-200/50 dark:hover:bg-slate-900/60">
+                <td className="w-10 select-none pr-3 text-right text-[11px] text-slate-400 dark:text-slate-600">
                   {idx + 1}
                 </td>
                 <td className="whitespace-pre pr-4">{renderYamlLine(line)}</td>

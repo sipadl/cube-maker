@@ -26,8 +26,13 @@ import {
   Boxes,
   Code2,
   LayoutGrid,
+  Monitor,
+  Moon,
+  PanelLeft,
+  PanelRight,
   Redo2,
   SlidersHorizontal,
+  Sun,
   Undo2,
 } from 'lucide-react';
 import { K8sNodeCard } from './components/K8sNodeCard';
@@ -48,6 +53,35 @@ import { importManifestYaml } from './utils/yamlImporter';
 import { autoLayoutNodes } from './utils/autoLayout';
 
 const STORAGE_KEY = 'kubecanvas.v1.state';
+const UI_STORAGE_KEY = 'kubecanvas.v1.ui';
+
+type ThemeMode = 'dark' | 'light' | 'auto';
+
+function loadUiPrefs(): {
+  showLeftSidebar: boolean;
+  showRightSidebar: boolean;
+  themeMode: ThemeMode;
+} {
+  try {
+    const raw = localStorage.getItem(UI_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        showLeftSidebar: parsed.showLeftSidebar ?? true,
+        showRightSidebar: parsed.showRightSidebar ?? true,
+        themeMode:
+          parsed.themeMode === 'light' ||
+          parsed.themeMode === 'dark' ||
+          parsed.themeMode === 'auto'
+            ? parsed.themeMode
+            : 'dark',
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return { showLeftSidebar: true, showRightSidebar: true, themeMode: 'dark' };
+}
 
 const nodeTypes = {
   k8sNode: K8sNodeCard,
@@ -83,6 +117,7 @@ function loadInitialState(): {
 
 function KubeCanvasApp() {
   const initial = useMemo(() => loadInitialState(), []);
+  const initialUi = useMemo(() => loadUiPrefs(), []);
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<K8sNodeData>>(
     initial.nodes
   );
@@ -95,6 +130,43 @@ function KubeCanvasApp() {
   );
   const [activeTab, setActiveTab] = useState<'properties' | 'yaml'>('properties');
   const [toast, setToast] = useState<string | null>(null);
+  const [showLeftSidebar, setShowLeftSidebar] = useState(
+    initialUi.showLeftSidebar
+  );
+  const [showRightSidebar, setShowRightSidebar] = useState(
+    initialUi.showRightSidebar
+  );
+  const [themeMode, setThemeMode] = useState<ThemeMode>(initialUi.themeMode);
+  const [systemDark, setSystemDark] = useState(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : true
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const resolvedTheme: 'dark' | 'light' =
+    themeMode === 'auto' ? (systemDark ? 'dark' : 'light') : themeMode;
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', resolvedTheme === 'dark');
+  }, [resolvedTheme]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        UI_STORAGE_KEY,
+        JSON.stringify({ showLeftSidebar, showRightSidebar, themeMode })
+      );
+    } catch {
+      // ignore
+    }
+  }, [showLeftSidebar, showRightSidebar, themeMode]);
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   const { screenToFlowPosition, fitView } = useReactFlow();
@@ -437,8 +509,10 @@ function KubeCanvasApp() {
         showToast(
           `Imported ${result.nodes.length} resources, ${result.edges.length} links${skippedMsg}`
         );
-      } catch {
-        showToast('Failed to parse YAML file');
+      } catch (err) {
+        const reason =
+          err instanceof Error ? err.message.split('\n')[0] : 'Unknown error';
+        showToast(`Failed to parse YAML: ${reason}`);
       }
     },
     [setNodes, setEdges, showToast]
@@ -473,28 +547,40 @@ function KubeCanvasApp() {
   }, [handleDownloadYaml, handleUndo, handleRedo]);
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       {/* Top Bar */}
-      <header className="flex h-12 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900/90 px-4">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-500/20 text-sky-400">
+      <header className="flex h-12 shrink-0 items-center justify-between border-b border-slate-200 bg-white/95 px-3 dark:border-slate-800 dark:bg-slate-900/90">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowLeftSidebar((v) => !v)}
+            className={`rounded border p-1.5 transition ${
+              showLeftSidebar
+                ? 'border-sky-500/40 bg-sky-500/10 text-sky-600 dark:text-sky-400'
+                : 'border-slate-300 bg-slate-100 text-slate-600 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+            }`}
+            title={showLeftSidebar ? 'Hide Left Sidebar' : 'Show Left Sidebar'}
+          >
+            <PanelLeft className="h-4 w-4" />
+          </button>
+          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-500/15 text-sky-600 dark:bg-sky-500/20 dark:text-sky-400">
             <Boxes className="h-4 w-4" />
           </div>
-          <span className="text-sm font-bold tracking-tight text-slate-100">
+          <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100">
             KubeCanvas
           </span>
-          <span className="rounded-full border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-300">
+          <span className="rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
             v1.0 MVP
           </span>
         </div>
 
-        <div className="flex items-center gap-2.5 text-xs text-slate-400">
+        <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={handleUndo}
               disabled={!canUndo}
-              className="rounded border border-slate-700 bg-slate-800/80 p-1.5 text-slate-200 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded border border-slate-300 bg-slate-100 p-1.5 text-slate-700 transition hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-700"
               title="Undo (Ctrl+Z)"
             >
               <Undo2 className="h-3.5 w-3.5" />
@@ -503,7 +589,7 @@ function KubeCanvasApp() {
               type="button"
               onClick={handleRedo}
               disabled={!canRedo}
-              className="rounded border border-slate-700 bg-slate-800/80 p-1.5 text-slate-200 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded border border-slate-300 bg-slate-100 p-1.5 text-slate-700 transition hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-700"
               title="Redo (Ctrl+Y)"
             >
               <Redo2 className="h-3.5 w-3.5" />
@@ -511,53 +597,104 @@ function KubeCanvasApp() {
             <button
               type="button"
               onClick={handleAutoLayout}
-              className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800/80 px-2 py-1 text-[11px] font-medium text-slate-200 transition hover:bg-slate-700"
+              className="inline-flex items-center gap-1 rounded border border-slate-300 bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-700 transition hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-700"
               title="Auto-arrange nodes on canvas"
             >
-              <LayoutGrid className="h-3.5 w-3.5 text-sky-400" />
+              <LayoutGrid className="h-3.5 w-3.5 text-sky-500 dark:text-sky-400" />
               Auto-Layout
             </button>
           </div>
-          <div className="flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-950/80 px-2 py-1">
-            <span className="text-[11px] text-slate-400">Namespace:</span>
+          <div className="flex items-center gap-1.5 rounded-md border border-slate-300 bg-slate-50 px-2 py-1 dark:border-slate-700 dark:bg-slate-950/80">
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">Namespace:</span>
             <input
               type="text"
               value={defaultNamespace}
               onChange={(e) => setDefaultNamespace(e.target.value)}
               placeholder="default"
-              className="w-24 bg-transparent font-mono text-xs text-sky-300 focus:outline-none"
+              className="w-20 bg-transparent font-mono text-xs text-sky-600 focus:outline-none dark:text-sky-300"
               title="Default namespace for new resources"
             />
             <button
               type="button"
               onClick={handleApplyNamespaceToAll}
-              className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-200 hover:bg-slate-700"
+              className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
               title="Apply this namespace to all existing nodes"
             >
               Apply all
             </button>
           </div>
-          <span>{nodes.length} resources</span>
-          <span className="hidden sm:inline">•</span>
-          <span className="hidden text-[11px] text-slate-500 sm:inline">
-            Ctrl+S to export YAML
-          </span>
+          <div
+            className="flex items-center rounded-md border border-slate-300 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-800/80"
+            title="Theme mode"
+          >
+            <button
+              type="button"
+              onClick={() => setThemeMode('light')}
+              className={`rounded p-1 transition ${
+                themeMode === 'light'
+                  ? 'bg-white text-amber-500 shadow-sm dark:bg-slate-900'
+                  : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+              }`}
+              title="Light Mode"
+            >
+              <Sun className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setThemeMode('dark')}
+              className={`rounded p-1 transition ${
+                themeMode === 'dark'
+                  ? 'bg-white text-sky-400 shadow-sm dark:bg-slate-900'
+                  : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+              }`}
+              title="Dark Mode"
+            >
+              <Moon className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setThemeMode('auto')}
+              className={`rounded p-1 transition ${
+                themeMode === 'auto'
+                  ? 'bg-white text-emerald-500 shadow-sm dark:bg-slate-900'
+                  : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+              }`}
+              title="Auto (Follow System)"
+            >
+              <Monitor className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <span className="hidden md:inline">{nodes.length} resources</span>
+          <button
+            type="button"
+            onClick={() => setShowRightSidebar((v) => !v)}
+            className={`rounded border p-1.5 transition ${
+              showRightSidebar
+                ? 'border-sky-500/40 bg-sky-500/10 text-sky-600 dark:text-sky-400'
+                : 'border-slate-300 bg-slate-100 text-slate-600 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+            }`}
+            title={showRightSidebar ? 'Hide Right Sidebar' : 'Show Right Sidebar'}
+          >
+            <PanelRight className="h-4 w-4" />
+          </button>
         </div>
       </header>
 
       {/* Main 3-Panel Layout */}
       <div className="flex min-h-0 flex-1">
-        <LeftSidebar
-          onAddNode={handleAddNodeClick}
-          onLoadExample={handleLoadExample}
-          onClearCanvas={handleClearCanvas}
-          onExportJson={handleExportJson}
-          onImportJson={handleImportJson}
-          onImportYaml={handleImportYaml}
-        />
+        {showLeftSidebar && (
+          <LeftSidebar
+            onAddNode={handleAddNodeClick}
+            onLoadExample={handleLoadExample}
+            onClearCanvas={handleClearCanvas}
+            onExportJson={handleExportJson}
+            onImportJson={handleImportJson}
+            onImportYaml={handleImportYaml}
+          />
+        )}
 
         {/* Center Canvas */}
-        <main ref={wrapperRef} className="relative flex-1 bg-slate-950">
+        <main ref={wrapperRef} className="relative flex-1 bg-slate-100 dark:bg-slate-950">
           <ReactFlow
             nodes={nodesWithValidation}
             edges={styledEdges}
@@ -573,78 +710,94 @@ function KubeCanvasApp() {
             nodeTypes={nodeTypes}
             fitView
             deleteKeyCode={['Backspace', 'Delete']}
-            colorMode="dark"
+            colorMode={resolvedTheme}
           >
             <Background
               variant={BackgroundVariant.Dots}
               gap={18}
               size={1}
-              color="#334155"
+              color={resolvedTheme === 'dark' ? '#334155' : '#cbd5e1'}
             />
-            <Controls className="!border-slate-800 !bg-slate-900" />
+            <Controls
+              className={
+                resolvedTheme === 'dark'
+                  ? '!border-slate-800 !bg-slate-900'
+                  : '!border-slate-300 !bg-white'
+              }
+            />
             <MiniMap
-              className="!border !border-slate-800 !bg-slate-900"
+              className={
+                resolvedTheme === 'dark'
+                  ? '!border !border-slate-800 !bg-slate-900'
+                  : '!border !border-slate-300 !bg-white'
+              }
               nodeColor="#38bdf8"
-              maskColor="rgba(2, 6, 23, 0.7)"
+              maskColor={
+                resolvedTheme === 'dark'
+                  ? 'rgba(2, 6, 23, 0.7)'
+                  : 'rgba(241, 245, 249, 0.75)'
+              }
             />
           </ReactFlow>
 
           {toast && (
-            <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-lg border border-slate-700 bg-slate-900/95 px-3.5 py-2 text-xs font-medium text-slate-100 shadow-xl">
+            <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-lg border border-slate-300 bg-white/95 px-3.5 py-2 text-xs font-medium text-slate-900 shadow-xl dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-100">
               {toast}
             </div>
           )}
         </main>
 
         {/* Right Sidebar: Inspector & YAML Preview */}
-        <aside className="flex w-[430px] shrink-0 flex-col border-l border-slate-800 bg-slate-900/80">
-          <div className="grid grid-cols-2 border-b border-slate-800">
-            <button
-              type="button"
-              onClick={() => setActiveTab('properties')}
-              className={`flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold transition ${
-                activeTab === 'properties'
-                  ? 'border-b-2 border-sky-400 bg-slate-900 text-sky-400'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              Properties
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('yaml')}
-              className={`flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold transition ${
-                activeTab === 'yaml'
-                  ? 'border-b-2 border-sky-400 bg-slate-900 text-sky-400'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Code2 className="h-3.5 w-3.5" />
-              YAML Preview
-            </button>
-          </div>
+        {showRightSidebar && (
+          <aside className="flex w-[430px] shrink-0 flex-col border-l border-slate-200 bg-white/90 dark:border-slate-800 dark:bg-slate-900/80">
+            <div className="grid grid-cols-2 border-b border-slate-200 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setActiveTab('properties')}
+                className={`flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold transition ${
+                  activeTab === 'properties'
+                    ? 'border-b-2 border-sky-500 bg-slate-50 text-sky-600 dark:border-sky-400 dark:bg-slate-900 dark:text-sky-400'
+                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                }`}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                Properties
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('yaml')}
+                className={`flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold transition ${
+                  activeTab === 'yaml'
+                    ? 'border-b-2 border-sky-500 bg-slate-50 text-sky-600 dark:border-sky-400 dark:bg-slate-900 dark:text-sky-400'
+                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                }`}
+              >
+                <Code2 className="h-3.5 w-3.5" />
+                YAML Preview
+              </button>
+            </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            {activeTab === 'properties' ? (
-              <PropertiesPanel
-                selectedNode={selectedNode}
-                allNodes={nodes}
-                edges={edges}
-                validation={selectedNode ? validationMap[selectedNode.id] : undefined}
-                onUpdateData={handleUpdateNodeData}
-                onDeleteNode={handleDeleteNode}
-              />
-            ) : (
-              <YamlPreviewPanel
-                yamlText={yamlText}
-                errorCount={errorCount}
-                warningCount={warningCount}
-                onDownload={handleDownloadYaml}
-              />
-            )}
-          </div>
-        </aside>
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {activeTab === 'properties' ? (
+                <PropertiesPanel
+                  selectedNode={selectedNode}
+                  allNodes={nodes}
+                  edges={edges}
+                  validation={selectedNode ? validationMap[selectedNode.id] : undefined}
+                  onUpdateData={handleUpdateNodeData}
+                  onDeleteNode={handleDeleteNode}
+                />
+              ) : (
+                <YamlPreviewPanel
+                  yamlText={yamlText}
+                  errorCount={errorCount}
+                  warningCount={warningCount}
+                  onDownload={handleDownloadYaml}
+                />
+              )}
+            </div>
+          </aside>
+        )}
       </div>
     </div>
   );

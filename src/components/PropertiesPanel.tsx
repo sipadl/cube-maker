@@ -40,7 +40,7 @@ function InputField({
 }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-medium text-slate-300">
+      <span className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
         {label}
       </span>
       <input
@@ -48,7 +48,7 @@ function InputField({
         value={value}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:border-sky-500 focus:outline-none"
+        className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder-slate-600"
       />
     </label>
   );
@@ -138,13 +138,13 @@ function KeyValueEditor({
           No entries yet. Click Add to create one.
         </p>
       ) : (
-        <div className="overflow-visible rounded-lg border border-slate-800 bg-slate-950/60">
-          <div className="grid grid-cols-[1fr_1.25fr_auto] gap-1.5 border-b border-slate-800 bg-slate-900/90 px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+        <div className="overflow-visible rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950/60">
+          <div className="grid grid-cols-[1fr_1.25fr_auto] gap-1.5 border-b border-slate-200 bg-slate-100 px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-600 dark:border-slate-800 dark:bg-slate-900/90 dark:text-slate-400">
             <span>Key</span>
             <span>Value</span>
             <span className="w-12 text-right">Act</span>
           </div>
-          <div className="divide-y divide-slate-800/70">
+          <div className="divide-y divide-slate-200 dark:divide-slate-800/70">
             {entries.map((entry, idx) => {
               const hasTemplate = entry.value.includes('{{');
               const preview = hasTemplate
@@ -164,7 +164,7 @@ function KeyValueEditor({
               return (
                 <div
                   key={idx}
-                  className={`space-y-1 p-1.5 ${idx % 2 === 1 ? 'bg-slate-900/30' : ''}`}
+                  className={`space-y-1 p-1.5 ${idx % 2 === 1 ? 'bg-slate-50 dark:bg-slate-900/30' : ''}`}
                 >
                   <div className="relative grid grid-cols-[1fr_1.25fr_auto] items-center gap-1.5">
                     <input
@@ -172,14 +172,14 @@ function KeyValueEditor({
                       value={entry.key}
                       placeholder="KEY"
                       onChange={(e) => updateEntry(idx, 'key', e.target.value)}
-                      className="min-w-0 rounded border border-slate-700/80 bg-slate-950 px-2 py-1 font-mono text-[11px] text-slate-100 focus:border-sky-500 focus:outline-none"
+                      className="min-w-0 rounded border border-slate-300 bg-white px-2 py-1 font-mono text-[11px] text-slate-900 focus:border-sky-500 focus:outline-none dark:border-slate-700/80 dark:bg-slate-950 dark:text-slate-100"
                     />
                     <input
                       type="text"
                       value={entry.value}
                       placeholder="value or {{"
                       onChange={(e) => updateEntry(idx, 'value', e.target.value)}
-                      className="min-w-0 rounded border border-slate-700/80 bg-slate-950 px-2 py-1 font-mono text-[11px] text-slate-100 focus:border-sky-500 focus:outline-none"
+                      className="min-w-0 rounded border border-slate-300 bg-white px-2 py-1 font-mono text-[11px] text-slate-900 focus:border-sky-500 focus:outline-none dark:border-slate-700/80 dark:bg-slate-950 dark:text-slate-100"
                     />
                     <div className="flex items-center gap-1">
                       <button
@@ -727,12 +727,12 @@ export function PropertiesPanel({
 
   return (
     <div className="space-y-4 p-4">
-      <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+      <div className="flex items-center justify-between border-b border-slate-200 pb-3 dark:border-slate-800">
         <div>
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-sky-400">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-sky-600 dark:text-sky-400">
             {data.kind}
           </span>
-          <h3 className="text-sm font-semibold text-slate-100">
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
             {data.name || '(unnamed)'}
           </h3>
         </div>

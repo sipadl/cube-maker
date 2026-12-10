@@ -120,10 +120,10 @@ export function K8sNodeCard({ id, data, selected }: K8sNodeCardProps) {
 
   return (
     <div
-      className={`group relative min-w-[215px] max-w-[250px] rounded-xl border bg-slate-900/95 shadow-lg transition-all ${
+      className={`group relative min-w-[215px] max-w-[250px] rounded-xl border bg-white/95 shadow-lg transition-all dark:bg-slate-900/95 ${
         selected
-          ? 'ring-2 ring-sky-400 border-sky-400'
-          : `${meta.border} hover:border-slate-500`
+          ? 'ring-2 ring-sky-500 border-sky-500 dark:ring-sky-400 dark:border-sky-400'
+          : `${meta.border} hover:border-slate-400 dark:hover:border-slate-500`
       }`}
     >
       <Handle
@@ -139,7 +139,7 @@ export function K8sNodeCard({ id, data, selected }: K8sNodeCardProps) {
         className="!h-2.5 !w-2.5 !border-2 !border-slate-900 !bg-sky-400 !opacity-70 transition group-hover:!scale-125 group-hover:!opacity-100"
       />
 
-      <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-3 py-2">
+      <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-3 py-2 dark:border-slate-800">
         <div className="flex items-center gap-2">
           <span
             className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold ${meta.badge}`}
@@ -168,18 +168,18 @@ export function K8sNodeCard({ id, data, selected }: K8sNodeCardProps) {
       </div>
 
       <div className="px-3 py-2.5">
-        <div className="truncate text-sm font-semibold text-slate-100">
+        <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
           {data.name || '(unnamed)'}
         </div>
-        <div className="mt-0.5 truncate text-[11px] text-slate-400">
+        <div className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
           ns: {data.namespace || 'default'}
         </div>
-        <div className="mt-1.5 truncate rounded bg-slate-950/70 px-2 py-1 font-mono text-[11px] text-slate-300">
+        <div className="mt-1.5 truncate rounded bg-slate-100 px-2 py-1 font-mono text-[11px] text-slate-700 dark:bg-slate-950/70 dark:text-slate-300">
           {getSubtitle(data)}
         </div>
         {data.kind === 'deployment' && (
           <div className="mt-2 flex flex-wrap gap-1">
-            <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+            <span className="rounded bg-slate-200 px-1.5 py-0.5 font-mono text-[10px] text-slate-700 dark:bg-slate-800 dark:text-slate-300">
               :{data.containerPort}
             </span>
             {(data.envVars?.length ?? 0) > 0 && (
