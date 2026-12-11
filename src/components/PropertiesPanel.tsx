@@ -402,6 +402,7 @@ function VolumeMountsEditor({
                 <option value="hostPath">hostPath</option>
                 <option value="configMap">configMap</option>
                 <option value="secret">secret</option>
+                <option value="nfs">nfs</option>
               </select>
               <button
                 type="button"
@@ -421,28 +422,72 @@ function VolumeMountsEditor({
               className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-[11px] text-slate-100 focus:border-sky-500 focus:outline-none"
             />
 
-            {vm.volumeType !== 'emptyDir' && (
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  value={vm.source ?? ''}
-                  placeholder={
-                    vm.volumeType === 'hostPath'
-                      ? 'Host path (e.g. /var/log)'
-                      : `${vm.volumeType} name`
-                  }
-                  onChange={(e) => updateMount(idx, { source: e.target.value })}
-                  list={`vm-src-${idx}`}
-                  className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-[11px] text-slate-100 focus:border-sky-500 focus:outline-none"
-                />
-                {sourceSuggestions.length > 0 && (
-                  <datalist id={`vm-src-${idx}`}>
-                    {sourceSuggestions.map((name) => (
-                      <option key={name} value={name} />
-                    ))}
-                  </datalist>
-                )}
+            <input
+              type="text"
+              value={vm.subPath ?? ''}
+              placeholder="subPath (optional, e.g. nginx.conf)"
+              onChange={(e) =>
+                updateMount(idx, { subPath: e.target.value || undefined })
+              }
+              className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-[11px] text-slate-100 focus:border-sky-500 focus:outline-none"
+            />
+
+            {vm.volumeType === 'nfs' ? (
+              <div className="space-y-1.5">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <input
+                    type="text"
+                    value={vm.nfsServer ?? ''}
+                    placeholder="NFS server (172.16.55.37)"
+                    onChange={(e) =>
+                      updateMount(idx, { nfsServer: e.target.value })
+                    }
+                    className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-[11px] text-slate-100 focus:border-sky-500 focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={vm.source ?? ''}
+                    placeholder="NFS path (/NFS)"
+                    onChange={(e) => updateMount(idx, { source: e.target.value })}
+                    className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-[11px] text-slate-100 focus:border-sky-500 focus:outline-none"
+                  />
+                </div>
+                <label className="flex items-center gap-2 text-[11px] text-slate-400">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(vm.nfsReadOnly)}
+                    onChange={(e) =>
+                      updateMount(idx, { nfsReadOnly: e.target.checked })
+                    }
+                    className="rounded border-slate-700 bg-slate-950 text-sky-500"
+                  />
+                  readOnly
+                </label>
               </div>
+            ) : (
+              vm.volumeType !== 'emptyDir' && (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={vm.source ?? ''}
+                    placeholder={
+                      vm.volumeType === 'hostPath'
+                        ? 'Host path (e.g. /var/log)'
+                        : `${vm.volumeType} name`
+                    }
+                    onChange={(e) => updateMount(idx, { source: e.target.value })}
+                    list={`vm-src-${idx}`}
+                    className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-[11px] text-slate-100 focus:border-sky-500 focus:outline-none"
+                  />
+                  {sourceSuggestions.length > 0 && (
+                    <datalist id={`vm-src-${idx}`}>
+                      {sourceSuggestions.map((name) => (
+                        <option key={name} value={name} />
+                      ))}
+                    </datalist>
+                  )}
+                </div>
+              )
             )}
           </div>
         );
@@ -889,6 +934,23 @@ export function PropertiesPanel({
                 }
               />
             </div>
+            {edges.some(
+              (e) =>
+                e.target === selectedNode.id &&
+                allNodes.find((n) => n.id === e.source)?.data.kind === 'hpa'
+            ) && (
+              <label className="flex items-center gap-2 rounded border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-200">
+                <input
+                  type="checkbox"
+                  checked={data.omitReplicasWhenHpa !== false}
+                  onChange={(e) =>
+                    update({ omitReplicasWhenHpa: e.target.checked })
+                  }
+                  className="rounded border-slate-700 bg-slate-950 text-emerald-500"
+                />
+                Omit spec.replicas in YAML (managed by HPA)
+              </label>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <InputField
                 label="CPU Request"
@@ -919,8 +981,106 @@ export function PropertiesPanel({
             </div>
             <div className="space-y-2 border-t border-slate-800 pt-3">
               <span className="block text-xs font-medium text-slate-300">
-                Runtime &amp; Registry
+                Runtime &amp; Rollout
               </span>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="block space-y-1">
+                  <span className="block text-xs font-medium text-slate-400">
+                    Image Pull Policy
+                  </span>
+                  <select
+                    value={data.imagePullPolicy ?? ''}
+                    onChange={(e) =>
+                      update({
+                        imagePullPolicy: (e.target.value || undefined) as
+                          | 'Always'
+                          | 'IfNotPresent'
+                          | 'Never'
+                          | undefined,
+                      })
+                    }
+                    className="w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
+                  >
+                    <option value="">Default</option>
+                    <option value="IfNotPresent">IfNotPresent</option>
+                    <option value="Always">Always</option>
+                    <option value="Never">Never</option>
+                  </select>
+                </label>
+                <InputField
+                  label="Revision History Limit"
+                  type="number"
+                  value={data.revisionHistoryLimit ?? ''}
+                  onChange={(val) =>
+                    update({
+                      revisionHistoryLimit:
+                        val === '' ? undefined : Math.max(0, Number(val) || 0),
+                    })
+                  }
+                  placeholder="3"
+                />
+              </div>
+              <label className="block space-y-1">
+                <span className="block text-xs font-medium text-slate-400">
+                  Rollout Strategy
+                </span>
+                <select
+                  value={data.strategy?.type ?? ''}
+                  onChange={(e) => {
+                    const nextType = e.target.value;
+                    if (!nextType) {
+                      update({ strategy: undefined });
+                    } else if (nextType === 'Recreate') {
+                      update({ strategy: { type: 'Recreate' } });
+                    } else {
+                      update({
+                        strategy: {
+                          type: 'RollingUpdate',
+                          maxUnavailable: data.strategy?.maxUnavailable ?? 0,
+                          maxSurge: data.strategy?.maxSurge ?? 1,
+                        },
+                      });
+                    }
+                  }}
+                  className="w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
+                >
+                  <option value="">Default (Kubernetes)</option>
+                  <option value="RollingUpdate">RollingUpdate</option>
+                  <option value="Recreate">Recreate</option>
+                </select>
+              </label>
+              {data.strategy?.type === 'RollingUpdate' && (
+                <div className="grid grid-cols-2 gap-2">
+                  <InputField
+                    label="maxUnavailable"
+                    value={data.strategy.maxUnavailable ?? ''}
+                    onChange={(val) =>
+                      update({
+                        strategy: {
+                          type: 'RollingUpdate',
+                          maxUnavailable: val === '' ? undefined : val,
+                          maxSurge: data.strategy?.maxSurge,
+                        },
+                      })
+                    }
+                    placeholder="0 or 25%"
+                  />
+                  <InputField
+                    label="maxSurge"
+                    value={data.strategy.maxSurge ?? ''}
+                    onChange={(val) =>
+                      update({
+                        strategy: {
+                          type: 'RollingUpdate',
+                          maxUnavailable: data.strategy?.maxUnavailable,
+                          maxSurge: val === '' ? undefined : val,
+                        },
+                      })
+                    }
+                    placeholder="1 or 25%"
+                  />
+                </div>
+              )}
               <InputField
                 label="Image Pull Secret (optional)"
                 value={data.imagePullSecret ?? ''}

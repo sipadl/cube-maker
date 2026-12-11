@@ -16,8 +16,11 @@ export interface BaseNodeData extends Record<string, unknown> {
 export interface VolumeMountEntry {
   name: string;
   mountPath: string;
-  volumeType: 'emptyDir' | 'hostPath' | 'configMap' | 'secret';
+  subPath?: string;
+  volumeType: 'emptyDir' | 'hostPath' | 'configMap' | 'secret' | 'nfs';
   source?: string;
+  nfsServer?: string;
+  nfsReadOnly?: boolean;
 }
 
 export type NodeAffinityOperator =
@@ -45,10 +48,20 @@ export interface ProbeConfig {
   periodSeconds: number;
 }
 
+export interface DeploymentStrategyConfig {
+  type: 'RollingUpdate' | 'Recreate';
+  maxUnavailable?: string | number;
+  maxSurge?: string | number;
+}
+
 export interface DeploymentNodeData extends BaseNodeData {
   kind: 'deployment';
   image: string;
+  imagePullPolicy?: 'Always' | 'IfNotPresent' | 'Never';
   replicas: number;
+  omitReplicasWhenHpa?: boolean;
+  revisionHistoryLimit?: number;
+  strategy?: DeploymentStrategyConfig;
   containerPort: number;
   cpuRequest?: string;
   memoryRequest?: string;

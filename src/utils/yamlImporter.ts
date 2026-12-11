@@ -3,6 +3,7 @@ import type { Edge, Node } from '@xyflow/react';
 import type {
   ConfigMapNodeData,
   DeploymentNodeData,
+  DeploymentStrategyConfig,
   HpaNodeData,
   IngressNodeData,
   K8sNodeData,
@@ -166,29 +167,38 @@ export function importManifestYaml(yamlText: string): {
         }
       }
 
-      const mountPathByVol = new Map<string, string>();
+      const mountInfoByVol = new Map<string, { mountPath: string; subPath?: string }>();
       for (const vm of asArr(c0.volumeMounts)) {
         const vmo = asObj(vm);
         const vName = asStr(vmo.name);
-        if (vName) mountPathByVol.set(vName, asStr(vmo.mountPath, '/data'));
+        if (vName) {
+          const subPath = asStr(vmo.subPath).trim() || undefined;
+          mountInfoByVol.set(vName, {
+            mountPath: asStr(vmo.mountPath, '/data'),
+            ...(subPath ? { subPath } : {}),
+          });
+        }
       }
 
       const volumeMounts: VolumeMountEntry[] = [];
       for (const v of asArr(podSpec.volumes)) {
         const vo = asObj(v);
         const vName = asStr(vo.name);
-        const mountPath = mountPathByVol.get(vName) ?? '/data';
+        const mountInfo = mountInfoByVol.get(vName);
+        const mountPath = mountInfo?.mountPath ?? '/data';
+        const subPath = mountInfo?.subPath;
         if (vo.persistentVolumeClaim) {
           const claimName = asStr(asObj(vo.persistentVolumeClaim).claimName);
           if (claimName) {
             deployPvcRefs.push({ deployId: id, ns: namespace, claimName, mountPath });
           }
         } else if (vo.emptyDir !== undefined) {
-          volumeMounts.push({ name: vName, mountPath, volumeType: 'emptyDir' });
+          volumeMounts.push({ name: vName, mountPath, ...(subPath ? { subPath } : {}), volumeType: 'emptyDir' });
         } else if (vo.hostPath) {
           volumeMounts.push({
             name: vName,
             mountPath,
+            ...(subPath ? { subPath } : {}),
             volumeType: 'hostPath',
             source: asStr(asObj(vo.hostPath).path),
           });
@@ -196,6 +206,7 @@ export function importManifestYaml(yamlText: string): {
           volumeMounts.push({
             name: vName,
             mountPath,
+            ...(subPath ? { subPath } : {}),
             volumeType: 'configMap',
             source: asStr(asObj(vo.configMap).name),
           });
@@ -203,8 +214,20 @@ export function importManifestYaml(yamlText: string): {
           volumeMounts.push({
             name: vName,
             mountPath,
+            ...(subPath ? { subPath } : {}),
             volumeType: 'secret',
             source: asStr(asObj(vo.secret).secretName),
+          });
+        } else if (vo.nfs) {
+          const nfsObj = asObj(vo.nfs);
+          volumeMounts.push({
+            name: vName,
+            mountPath,
+            ...(subPath ? { subPath } : {}),
+            volumeType: 'nfs',
+            nfsServer: asStr(nfsObj.server),
+            source: asStr(nfsObj.path, '/NFS'),
+            nfsReadOnly: Boolean(nfsObj.readOnly),
           });
         }
       }
@@ -271,12 +294,47 @@ export function importManifestYaml(yamlText: string): {
         return undefined;
       };
 
+      const rawPullPolicy = asStr(c0.imagePullPolicy);
+      const imagePullPolicy =
+        rawPullPolicy === 'Always' || rawPullPolicy === 'IfNotPresent' || rawPullPolicy === 'Never'
+          ? rawPullPolicy
+          : undefined;
+      const revisionHistoryLimit =
+        spec.revisionHistoryLimit != null && Number.isFinite(Number(spec.revisionHistoryLimit))
+          ? Number(spec.revisionHistoryLimit)
+          : undefined;
+      const rawStrategy = asObj(spec.strategy);
+      const stratType = asStr(rawStrategy.type);
+      let strategy: DeploymentStrategyConfig | undefined;
+      if (stratType === 'Recreate') {
+        strategy = { type: 'Recreate' };
+      } else if (stratType === 'RollingUpdate' || rawStrategy.rollingUpdate) {
+        const ru = asObj(rawStrategy.rollingUpdate);
+        const parseRollVal = (v: unknown): string | number | undefined => {
+          if (v == null || v === '') return undefined;
+          const n = Number(v);
+          return typeof v === 'number' ||
+            (typeof v === 'string' && /^\d+$/.test(v.trim()) && Number.isFinite(n))
+            ? n
+            : asStr(v);
+        };
+        strategy = {
+          type: 'RollingUpdate',
+          maxUnavailable: parseRollVal(ru.maxUnavailable),
+          maxSurge: parseRollVal(ru.maxSurge),
+        };
+      }
+
       const data: DeploymentNodeData = {
         kind: 'deployment',
         name,
         namespace,
         image: asStr(c0.image, 'nginx:1.27-alpine'),
+        imagePullPolicy,
         replicas: asNum(spec.replicas, 1),
+        omitReplicasWhenHpa: spec.replicas == null ? true : undefined,
+        revisionHistoryLimit,
+        strategy,
         containerPort: asNum(p0.containerPort, 8080),
         cpuRequest: asStr(reqs.cpu) || undefined,
         memoryRequest: asStr(reqs.memory) || undefined,

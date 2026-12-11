@@ -76,9 +76,11 @@ function buildDeploymentDoc(
     const mountPath = vm.mountPath.trim();
     if (!volName || !mountPath) continue;
 
+    const subPath = vm.subPath?.trim();
     volumeMounts.push({
       name: volName,
       mountPath,
+      ...(subPath ? { subPath } : {}),
     });
 
     if (vm.volumeType === 'emptyDir') {
@@ -98,6 +100,15 @@ function buildDeploymentDoc(
         name: volName,
         secret: { secretName: vm.source?.trim() || 'unnamed-secret' },
       });
+    } else if (vm.volumeType === 'nfs') {
+      volumes.push({
+        name: volName,
+        nfs: {
+          server: vm.nfsServer?.trim() || '127.0.0.1',
+          path: vm.source?.trim() || '/NFS',
+          readOnly: Boolean(vm.nfsReadOnly),
+        },
+      });
     }
   }
 
@@ -116,6 +127,7 @@ function buildDeploymentDoc(
   const container: Record<string, unknown> = {
     name,
     image: d.image.trim() || 'nginx:latest',
+    ...(d.imagePullPolicy ? { imagePullPolicy: d.imagePullPolicy } : {}),
     ports: [{ containerPort: Number(d.containerPort) || 8080 }],
   };
 
@@ -211,6 +223,46 @@ function buildDeploymentDoc(
     }
   }
 
+  const hasHpa = incomingNodes.some((n) => n.data.kind === 'hpa');
+  const shouldOmitReplicas = hasHpa && d.omitReplicasWhenHpa !== false;
+
+  const deploySpec: Record<string, unknown> = {};
+  if (!shouldOmitReplicas) {
+    deploySpec.replicas = Number(d.replicas) || 1;
+  }
+  if (d.revisionHistoryLimit != null && Number.isFinite(Number(d.revisionHistoryLimit))) {
+    deploySpec.revisionHistoryLimit = Number(d.revisionHistoryLimit);
+  }
+  deploySpec.selector = {
+    matchLabels: { app: name },
+  };
+  if (d.strategy?.type === 'Recreate') {
+    deploySpec.strategy = { type: 'Recreate' };
+  } else if (d.strategy?.type === 'RollingUpdate') {
+    const rollingUpdate: Record<string, unknown> = {};
+    const normalizeRollVal = (v?: string | number) => {
+      if (v === undefined || v === '') return undefined;
+      if (typeof v === 'number') return v;
+      const trimmed = v.trim();
+      if (!trimmed) return undefined;
+      return /^\d+$/.test(trimmed) ? Number(trimmed) : trimmed;
+    };
+    const maxUnavailable = normalizeRollVal(d.strategy.maxUnavailable);
+    const maxSurge = normalizeRollVal(d.strategy.maxSurge);
+    if (maxUnavailable !== undefined) rollingUpdate.maxUnavailable = maxUnavailable;
+    if (maxSurge !== undefined) rollingUpdate.maxSurge = maxSurge;
+    deploySpec.strategy =
+      Object.keys(rollingUpdate).length > 0
+        ? { type: 'RollingUpdate', rollingUpdate }
+        : { type: 'RollingUpdate' };
+  }
+  deploySpec.template = {
+    metadata: {
+      labels: { app: name },
+    },
+    spec: podSpec,
+  };
+
   return {
     apiVersion: 'apps/v1',
     kind: 'Deployment',
@@ -219,18 +271,7 @@ function buildDeploymentDoc(
       namespace: ns,
       labels: { app: name },
     },
-    spec: {
-      replicas: Number(d.replicas) || 1,
-      selector: {
-        matchLabels: { app: name },
-      },
-      template: {
-        metadata: {
-          labels: { app: name },
-        },
-        spec: podSpec,
-      },
-    },
+    spec: deploySpec,
   };
 }
 

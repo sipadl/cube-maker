@@ -83,6 +83,20 @@ export function validateAllNodes(
         });
       }
 
+      for (const vm of data.volumeMounts ?? []) {
+        const mp = vm.mountPath.trim();
+        if (
+          (vm.volumeType === 'configMap' || vm.volumeType === 'secret') &&
+          /\.(conf|ya?ml|json|env|ini|properties|toml|xml)$/i.test(mp) &&
+          !vm.subPath?.trim()
+        ) {
+          issues.push({
+            level: 'warning',
+            message: `Mount "${mp}" looks like a file without subPath; Kubernetes will mount a directory instead.`,
+          });
+        }
+      }
+
       for (const entry of data.envVars ?? []) {
         const { unresolvedRefs } = resolveTemplateString(
           entry.value,
